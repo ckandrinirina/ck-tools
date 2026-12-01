@@ -10,7 +10,7 @@ issues, upgrading dependencies, preparing releases, and committing changes.
 
 | Skill | Purpose |
 |---|---|
-| [`bmad-guide`](./skills/bmad-guide/SKILL.md) | Read-only guide to the [BMAD Method](https://docs.bmad-method.org) install in the current project. Detects the installed version and invocation surface from `_bmad/` manifests, explains the flow as that version defines it, reads where the project actually sits from its artifacts and sprint status, and routes a task to the exact workflow to run next — then hands off. Manifest-driven rather than hardcoded, so it stays correct across BMAD releases; checks the web only when BMAD is missing, unrecognised, or you ask whether you are up to date. Never runs a BMAD workflow and never writes a file. |
+| [`bmad-guide`](./skills/bmad-guide/SKILL.md) | Read-only guide to the [BMAD Method](https://docs.bmad-method.org) install in the current project, for every version — v4 (`.bmad-core`), v6 (`_bmad/_config`) and v7 (skills with `bmod.toml`, ticket tree). Detects the version and invocation surface from the install's own files, flags a half-finished v6→v7 migration, explains the flow as that version defines it, reads where the project sits from its stories, sprint status or ticket tree, and routes a task to the exact workflow, skill or agent to run next — then hands off. Install-driven rather than hardcoded; checks the web only when BMAD is missing, unrecognised, or you ask about upgrading. Never runs BMAD or its scripts and never writes a file. |
 | [`deliver`](./skills/deliver/SKILL.md) | Commit staged or unstaged changes with a conventional-commit message and optionally open a pull request. Project-agnostic — no story or epic format required. |
 | [`dependency-upgrade`](./skills/dependency-upgrade/SKILL.md) | Phased, snapshot-tracked dependency upgrade. Each cycle is a self-contained dated folder so the same repo can run an upgrade every quarter or year with a permanent audit trail. Re-callable to resume an in-progress cycle. |
 | [`disk-clean`](./skills/disk-clean/SKILL.md) | Free the disk dev work quietly fills. Scans your repos and machine for finished git worktrees, build output in kept worktrees, Docker containers of removed checkouts, unused images and build cache, anonymous volumes, the Colima VM disk, test logs, outdated Playwright browsers and npm/npx, pnpm, Homebrew, pip and uv caches. Shows sizes, then frees only what you pick. Unmerged or in-use work, named Docker volumes and transcripts are never deleted. |
@@ -66,7 +66,7 @@ instead.
 
 | Command | What it does |
 |---|---|
-| `/ck-tools:bmad-guide` | Explain how BMAD works, which BMAD workflow or agent to run next, what a BMAD term means, where you are in the BMAD flow, or whether BMAD is installed and current. Accepts an optional task or question. |
+| `/ck-tools:bmad-guide` | Explain how BMAD (v4, v6 or v7) works, which BMAD workflow, skill or agent to run next, what a BMAD term means, where you are in the BMAD flow, or whether BMAD is installed and current. Accepts an optional task or question. |
 | `/ck-tools:deliver` | Commit changes with a conventional-commit message and optionally open a PR. Accepts an optional change description. |
 | `/ck-tools:dependency-upgrade` | Start or resume a dependency-upgrade cycle in the current repo (or `[repo-path]`). Use `--new` to force-start a fresh cycle even if one is open. |
 | `/ck-tools:disk-clean` | Scan for reclaimable disk (worktrees, Docker, caches) and free the categories you select. Flag: `--root <dir>` (repeatable). |
