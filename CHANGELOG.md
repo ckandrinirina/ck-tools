@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [2.13.0] — 2026-12-01
+
+### Added
+- **design-brief**: turns the specs already in any repo (PRD, spec, idea, architecture notes, BMAD or ck-code docs) into `docs/design-brief.md`, a prompt to paste into Claude Design. It confirms the product description in one question round, copies the brief to the clipboard and prints the `/ck-oneshot:shot <sources> <design url>` line that builds from the finished design. The template is ck-code-lite's design brief, so the builders read the result the same way; the plugin doctor fails when the two copies drift.
+
 ## [2.12.0] — 2026-12-01
 
 ### Changed
