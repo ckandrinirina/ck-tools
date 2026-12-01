@@ -1,6 +1,6 @@
 ---
 name: bmad-guide
-description: Use when the user asks how BMAD works, which BMAD workflow or agent to run next, what a BMAD term means, where they are in the BMAD flow, or whether BMAD is installed and current in this project. Also use when someone unfamiliar with BMAD lands in a BMAD-using repo and needs orientation.
+description: Use when the user asks how BMAD works, which BMAD workflow, skill or agent to run next, what a BMAD term means, where they are in the BMAD flow, or whether BMAD (any version, v4 to v7) is installed and current in this project. Also use when someone unfamiliar with BMAD lands in a BMAD-using repo and needs orientation.
 argument-hint: "[task or question]  # e.g. \"add a feature to an existing app\" or \"what is sprint planning\""
 effort: low
 model: haiku
@@ -13,162 +13,152 @@ disallowed-tools: Write, Edit, NotebookEdit
 
 # BMAD Guide — Orient, Explain, Route
 
-Read-only guide to the BMAD Method install in the current project. Detects the
-installed version, explains the flow **as that version defines it**, and routes a
-task to the exact workflow to run next — then hands off.
+Read-only guide to the BMAD Method install in the current project, whatever its
+version. Detects the version, explains the flow **as that version defines it**, and
+routes a task to the exact workflow, skill or agent to run next — then hands off.
 
 **CRITICAL RULE — The install is the source of truth.** Every answer about what
 exists, what it is called, and how it is invoked comes from the project's own
-`_bmad/` manifests. Never answer from memory of BMAD, and never let web content
-override the installed manifests. BMAD renames and restructures between versions;
-a remembered answer is a wrong answer.
+install files. Never answer from memory of BMAD, and never let web content override
+the installed files. BMAD renames and restructures between versions — v4, v6 and v7
+share almost no file names; a remembered answer is a wrong answer.
 
 **CRITICAL RULE — Never execute BMAD.** This skill recommends and explains. It
-never invokes a BMAD workflow, agent, or command, and never writes a file.
+never invokes a BMAD workflow, skill, agent, command or script (v7's `uv run …py`
+helpers included), and never writes a file.
 
-References:
-- `references/detection.md` — layout fingerprints, CSV schema maps, config resolution
-- `references/flow.md` — the v6 method explained for newcomers, plus glossary
-- `references/routing.md` — intent→workflow routing, artifact→phase table, web protocol
+References — read the **one profile** Phase 0 selects, plus the shared files:
+- `references/v4.md` — `.bmad-core`: agents, workflow YAMLs, `core-config.yaml`, stories
+- `references/v6.md` — `_bmad/_config`: manifest, help-CSV schemas, config, `sprint-status.yaml`
+- `references/v7.md` — `bmod.toml` help, `routing.toml`, TOML config layers, ticket tree
+- `references/flow.md` — the method explained for newcomers, per-version phase map, glossary
+- `references/routing.md` — intent→entry routing, artifact→phase per version, web protocol
 
 ## INPUT
 
-`$ARGUMENTS` selects the answer mode in Phase 3:
-- **Empty** → orientation briefing
-- **A task** ("add payments to my app", "fix a bug") → route to workflows
-- **A question** ("what is a story context", "what does the SM do") → explain
+The user's request, verbatim (may be empty):
 
-## PHASE 0: DETECT INSTALL
+> $ARGUMENTS
+
+Classify it **now**, before Phase 0, and keep that mode to the end:
+- **Empty** → Mode A, orientation briefing
+- **A task** ("add payments to my app", "fix a bug") → Mode B, route it
+- **A question** ("what is a story context", "what does the SM do") → Mode C, explain it
+
+A non-empty request never gets the Mode A briefing: Phases 0–2 still run, but only
+as grounding for the Mode B or C answer.
+
+## PHASE 0: DETECT INSTALL AND PICK THE PROFILE
 
 ### 0.1 Locate the install
 
 ```bash
-ls -d _bmad .bmad-core 2>/dev/null
-find . -maxdepth 3 -type d -name _bmad -not -path "*/node_modules/*" 2>/dev/null
+ls -d _bmad .bmad-core .bmad-* 2>/dev/null
+find . -maxdepth 3 \( -name _bmad -o -name .bmad-core \) -type d -not -path "*/node_modules/*" 2>/dev/null
+ls _bmad/_config/manifest.yaml _bmad/config.toml .bmad-core/core-config.yaml 2>/dev/null
+find .claude/skills .agents/skills ~/.claude/skills -maxdepth 3 -name bmod.toml 2>/dev/null | head -5
+find ~/.claude/plugins -path '*bmad*' -name bmod.toml 2>/dev/null | head -5
 ```
 
-| Found | Route |
-|---|---|
-| `_bmad/` | v6 install — continue to 0.2 |
-| `_bmad/` in a subdirectory only | Monorepo — treat that directory as project root; state which one |
-| `.bmad-core/` only | Legacy v4/v5 — go to PHASE L |
-| Neither | Not installed — go to PHASE N |
+A root found only in a subdirectory is a monorepo: treat that directory as the
+project root and state which one.
 
-### 0.2 Read version and modules
+### 0.2 Pick the profile
 
-```bash
-cat _bmad/_config/manifest.yaml
-```
-
-Extract `installation.version`, each module's `name`/`version`/`source`, and `ides`.
-A module with `source: external` is a third-party add-on (e.g. `tea`) — name it as
-such, because its workflows are not part of core BMAD.
-
-If `manifest.yaml` is missing, fall back to the `# Version:` comment in
-`_bmad/core/config.yaml`. If neither exists, treat the version as unknown and
-trigger Phase 4.
-
-### 0.3 Determine the invocation surface
-
-How BMAD is invoked changed across 6.x. Detect it; never assume.
-
-```bash
-ls _bmad/_config/*.csv
-ls .claude/skills 2>/dev/null | grep -c '^bmad-'
-ls .claude/commands 2>/dev/null | grep -c '^bmad-'
-```
-
-| Signal | Surface | How the user invokes it |
+| Found | Version | Profile |
 |---|---|---|
-| `skill-manifest.csv` + `.claude/skills/bmad-*` | **Skill** | Ask for it by name, e.g. "run bmad-prd" |
-| `agent-manifest.csv` / `workflow-manifest.csv` + `.claude/commands/bmad-*` | **Command** | Slash command, e.g. `/bmad-bmm-create-prd` |
-| Both present | **Skill** — prefer it, and note the commands still exist |
+| `_bmad/_config/manifest.yaml`, no v7 markers | **v6** | [references/v6.md](references/v6.md) |
+| `_bmad/config.toml` or a BMAD `bmod.toml` skill, no `_bmad/_config/manifest.yaml` | **v7** | [references/v7.md](references/v7.md) |
+| `.bmad-core/` only | **v4** (v5 kept this layout) | [references/v4.md](references/v4.md) |
+| v6 manifest **and** v7 markers | **Half-migrated v6→v7** | v7 profile + the leftovers notice in [v7.md §8](references/v7.md) |
+| `.bmad-core/` **and** `_bmad/` | **Two installs** | Guide the `_bmad/` one; name `.bmad-core/` as an older install still present |
+| `_bmad/` with none of the markers above | **Unknown** | Say so, list what `_bmad/` holds, and run Phase 4 |
+| Nothing | Not installed | PHASE N |
 
-Record the surface. Every recommendation in Phase 5 must use it.
+Read the selected profile **before** Phase 1. Every path, file name, phase name and
+invocation from here on comes from that profile and the install — never from
+another version's profile.
+
+### 0.3 Read version, modules and invocation surface
+
+Follow the profile's sections on version, modules and invocation surface:
+- **v4** — `install-manifest.yaml`; agents; `.claude/commands/<slashPrefix>/` ([v4.md §1, §4](references/v4.md))
+- **v6** — `manifest.yaml`; Skill vs Command surface ([v6.md §1, §4](references/v6.md))
+- **v7** — each `[bmod]` record's `version`; skills-folder vs plugin install ([v7.md §1–2](references/v7.md))
+
+Name every add-on (v4 expansion pack, v6 `source: external` module, v7 third-party
+module record) as an add-on with its own version. Record the surface — every
+recommendation in Phase 5 must use it.
 
 ## PHASE 1: READ GROUND TRUTH
 
-### 1.1 Parse the help CSV by column name
+### 1.1 Read the menu
 
-```bash
-head -1 _bmad/_config/bmad-help.csv
-```
+| Profile | Menu source | How to read it |
+|---|---|---|
+| v4 | `.bmad-core/agents/*.md` + `.bmad-core/workflows/*.yaml` | Agent `whenToUse` + `commands`; workflow `sequence` steps |
+| v6 | `_bmad/_config/bmad-help.csv` (+ `_bmad/*/module-help.csv`) | Header row first, then every field **by column name** |
+| v7 | Every skill's `bmod.toml` `[skill.help]` + each module's `help/routing.toml` | By key; read every module's `[[slots]]` |
 
-**Never index CSV columns by position.** The 6.0.x and 6.10.x schemas order
-columns differently; positional parsing silently returns the wrong field. Read the
-header row, then address every field by its column name. Schema maps for both known
-layouts, and the fallback for an unrecognised header, are in
-[references/detection.md](references/detection.md).
-
-Read the whole CSV — it is the menu of everything available in this install,
-including the phase each entry belongs to and, in newer schemas, the
-`preceded-by` / `followed-by` dependency edges.
-
-Also read `_bmad/*/module-help.csv` for per-module entries not present in the
-combined file.
+Read the whole menu — it is everything this install offers, with phases and
+dependency edges (v4 `requires`, v6 `preceded-by`/`followed-by`, v7 `after`).
 
 ### 1.2 Resolve configuration
 
-```bash
-cat _bmad/core/config.yaml _bmad/bmm/config.yaml 2>/dev/null
-cat _bmad/config.toml _bmad/custom/config.toml _bmad/custom/config.user.toml 2>/dev/null
-```
-
-Extract `output_folder`, `planning_artifacts`, `implementation_artifacts`,
-`project_knowledge`, `user_skill_level`, `project_name`. Expand `{project-root}`
-and `{output_folder}` placeholders. Values in `_bmad/custom/` override
-installer-generated values; `config.user.toml` overrides `config.toml`.
-
-`user_skill_level` sets explanation depth in Phase 3 — see
-[references/flow.md](references/flow.md).
+Read the config files the profile lists (v4 `core-config.yaml`; v6 YAML + TOML
+layers; v7 TOML layers, plus any workspace layer) and resolve the artifact roots:
+v4 `docs/` paths, v6 `planning_artifacts` / `implementation_artifacts` /
+`project_knowledge`, v7 `core.output_folder` + `core.active_initiative`. Expand
+placeholders as the profile says. Also take `project_name`,
+`communication_language` (answer in it when set) and, in v6, `user_skill_level`.
 
 ## PHASE 2: ASSESS STATE
 
-Glob the resolved artifact folders to find what this project has already produced:
+Glob the resolved roots — never hardcode `docs/` or `_bmad-output/`:
 
 ```bash
-ls -R docs/planning-artifacts docs/implementation-artifacts 2>/dev/null | head -60
+ls -R <resolved artifact root> 2>/dev/null | head -80
 ```
 
-Substitute the paths resolved in 1.2 — do not hardcode `docs/`.
+Map what exists to a phase with the profile's state section (v4 story statuses,
+v6 `sprint-status.yaml`, v7 ticket tree and plan-file statuses) and the
+artifact→phase table in [references/routing.md](references/routing.md). Report
+the phase as an observation: which artifacts were found, which are missing. An
+empty root means the flow has not started — say that plainly.
 
-Map what exists to the current phase using the artifact→phase table in
-[references/routing.md](references/routing.md). Report the phase as an
-observation, not a certainty: state which artifacts were found and which are
-missing. An empty artifact folder means the project has not started the flow —
-say that plainly rather than inferring a phase.
-
-Check for an in-flight story cycle: a sprint-status file plus stories in mixed
-states means the user is mid-loop, and the next step is inside the story cycle,
-not the start of a phase.
+A story cycle in flight (v4 stories in mixed states, a v6 sprint file, v7 plan
+files with open statuses) means the next step is inside the cycle, not the start of
+a phase.
 
 ## PHASE 3: ANSWER
 
-Set depth from `user_skill_level` (Phase 1.2): `beginner` → define every term on
-first use and explain why the step exists; `intermediate` → define only
-BMAD-specific terms; `expert` → names and paths, minimal prose. When the value is
-absent, assume `beginner`.
+Set depth from v6 `user_skill_level` when present: `beginner` → define every term
+on first use and explain why the step exists; `intermediate` → define only
+BMAD-specific terms; `expert` → names and paths, minimal prose. v4, v7, or absent →
+`beginner`.
 
 Every recommendation states **what it produces** and **what later step consumes
-it**, so the user learns the flow rather than following instructions blindly.
+it**, so the user learns the flow rather than following instructions blindly. Use
+the installed version's phase names ([flow.md §2](references/flow.md)).
 
 ### 3.1 Mode A — Orientation briefing (`$ARGUMENTS` empty)
 
 ```
 ## BMAD in <project_name>
 
-**Version:** <version>   **Modules:** <name vX.Y.Z, …>   **Invoked as:** <Skill|Command>
-**Artifacts:** planning → <path>   implementation → <path>
+**Version:** <version> (<v4|v6|v7> layout)   **Modules / add-ons:** <name vX.Y.Z, …>
+**Invoked as:** <Agent command|Command|Skill|Plugin skill>
+**Artifacts:** <resolved roots>
+<half-migration or two-installs notice, when Phase 0.2 found one>
 
 ### The flow
-<phase list read from the CSV, in order, one line each, with the phase the
-project is currently in marked>
+<phases of this version, in order, one line each, current phase marked>
 
 ### Where you are
 <artifacts found, artifacts missing, one-sentence read of the state>
 
 ### Do this next
-**<display-name>** — <invocation for the detected surface>
+**<label>** — <invocation for the detected surface>
 <what it produces, and what consumes it>
 
 <one alternative if the state genuinely allows two reasonable next steps>
@@ -178,80 +168,74 @@ project is currently in marked>
 
 1. Classify the intent against the table in
    [references/routing.md](references/routing.md).
-2. Find the matching rows in the help CSV. The CSV wins on naming — the routing
-   table only maps intent to a *kind* of entry.
-3. Check prerequisites: the `preceded-by` column when present, otherwise the phase
-   ordering and the artifacts found in Phase 2.
+2. Find the matching menu entries (Phase 1.1). The install wins on naming — the
+   routing table only maps intent to a *kind* of entry. In v7, honour `not_when`
+   and any `[[slots]]` that insert a step.
+3. Check prerequisites: the menu's dependency edges, otherwise the phase order and
+   the artifacts found in Phase 2.
 4. Report:
 
 ```
 ## <task, restated>
 
-**Route:** <phase> → <display-name>
+**Route:** <phase> → <label>
 **Invoke:** <exact invocation for the detected surface>
 
 **Before this works you need:** <prerequisite artifacts — mark each present or missing>
-**It produces:** <outputs> → <output-location>
+**It produces:** <outputs> → <location>
 **Then:** <the following step>
 ```
 
 If a prerequisite is missing, lead with the prerequisite step instead and say why
-it comes first.
-
-If the install offers a fast path for small work (an entry whose description says
-it skips extensive planning) and the task is genuinely small, offer it as the
-alternative alongside the full flow, with the trade-off in one line.
+it comes first. If the install offers a fast path for small work (v6 quick-flow
+entries, v7 `bmad-build` on a single change) and the task is genuinely small, offer
+it as the alternative, with the trade-off in one line.
 
 ### 3.3 Mode C — Explain a concept (`$ARGUMENTS` is a question)
 
-Answer from [references/flow.md](references/flow.md) and the installed CSV
-descriptions. Ground the explanation in this install: name the actual workflow,
-its phase, and where its output lands. If the concept does not exist in the
-installed version, say so and name what replaced it.
+Answer from [references/flow.md](references/flow.md) and the installed menu
+descriptions. Ground the explanation in this install: name the actual entry, its
+phase, and where its output lands. If the concept does not exist in the installed
+version (sprint status in v7, the ticket tree in v6, personas-with-`*`-commands
+outside v4), say so and name what replaced it. On v7, when the local files do not
+settle a question, recommend asking the `bmad` skill, which indexes every module.
 
 ## PHASE 4: WEB CHECK (conditional)
 
 Go to the web **only** when one of these holds:
 
 - BMAD is not installed (PHASE N) — to get the current install command
-- The detected version is unrecognised or the CSV header matches no known schema
-- The user asks whether the install is current, or asks for upstream best practice
-- A legacy install needs upgrade guidance (PHASE L)
+- The version is unrecognised, newer than the newest profile here (v7), or the
+  menu matches no known schema
+- The user asks whether the install is current, how to upgrade (v4→v7, v6→v7), or
+  for upstream best practice
 
-Otherwise answer entirely from local manifests.
-
-Prefer the documentation URL BMAD itself publishes: the `_meta` row of
-`bmad-help.csv` carries it (currently `https://docs.bmad-method.org/llms.txt`).
-Read that URL from the CSV rather than hardcoding it. Fall back to searching
-`docs.bmad-method.org` and the `bmad-code-org/BMAD-METHOD` repository.
+Otherwise answer entirely from local files. Where to look and how to use what comes
+back: [references/routing.md §3](references/routing.md).
 
 Web findings describe what BMAD offers **upstream**. When they conflict with the
-local manifests about what is installed, the manifests win — report the difference
+local install about what is installed, the install wins — report the difference
 as a version gap, never as a correction.
 
 ## PHASE 5: HAND OFF
 
 Print the invocation and stop. Do not run it.
 
-- **Skill surface:** `Run the **bmad-prd** skill` — name it exactly as the CSV spells it
-- **Command surface:** `/bmad-bmm-create-prd` — copy the `command` column verbatim
-- When the entry has an `action` or `args` column value, include it and explain
-  what it selects
+- **v4:** `/BMad:agents:sm`, then `*create-next-story` — built from `slashPrefix`
+  and the agent's `commands` list
+- **v6 Skill:** `Run the **bmad-dev-story** skill` — spelled exactly as the CSV `skill` column
+- **v6 Command:** `/bmad-bmm-create-prd` — the CSV `command` column verbatim
+- **v7:** `Run the **bmad-build** skill` (skills folder) or `/bmad-method:bmad-build`
+  (plugin install) — the skill id from its folder; for a document, the template
+  through `bmad-facilitate` or the owning agent
+- Include any `action`/`args` value or agent `*command`, and say what it selects
 
 Close with: *"Say the word and I'll start it, or run it yourself."* Then stop.
 
-## PHASE L: LEGACY INSTALL
-
-`.bmad-core/` is a v4/v5 layout. This skill guides v6 only.
-
-Report the layout, explain that v6 restructured into `_bmad/` with a different
-workflow set, and give the upgrade command from Phase 4. Offer to explain the v6
-flow generically. Never map v4 agent personas to v6 workflows — the mapping is not
-one-to-one and a guess here sends the user down a dead end.
-
 ## PHASE N: NOT INSTALLED
 
-1. Confirm nothing was found, including the monorepo scan from 0.1.
+1. Confirm nothing was found, including the monorepo scan and the skills folders
+   from 0.1.
 2. Explain what BMAD is in three sentences: a structured, agent-driven method that
    takes a product idea through analysis, planning, architecture, and an
    implementation loop, producing documents each later step consumes.
@@ -261,12 +245,13 @@ one-to-one and a guess here sends the user down a dead end.
 
 ## RULES
 
-- **Never invoke a BMAD workflow, agent, command, or skill.** This skill recommends and hands off.
-- **Never write, edit, or create any file.** It is read-only, including `_bmad/` and `.claude/`.
-- **Never answer from memory of BMAD.** Read the install's manifests every run; versions rename and restructure.
-- **Never index the help CSV by column position** — read the header and address fields by name.
-- **Never hardcode artifact paths** — resolve them from config every run.
-- **Never let web content override the local manifests** about what is installed; report gaps as version differences.
+- **Never invoke a BMAD workflow, skill, agent, command or script** — v7's `uv run` helpers included. This skill recommends and hands off.
+- **Never write, edit, or create any file.** It is read-only, including `_bmad/`, `.bmad-core/` and `.claude/`.
+- **Never answer from memory of BMAD.** Read the install every run; versions rename and restructure.
+- **Never apply one version's names, phases, paths or files to another version's install** — read only the profile Phase 0 selected.
+- **Never read a menu source by position** — the v6 CSV by column name, v7 TOML by key, v4 YAML by key.
+- **Never hardcode artifact paths** — resolve them from the install's config every run.
+- **Never let web content override the local install** about what is installed; report gaps as version differences.
 - **Never claim a phase the artifacts do not support** — report what was found and what is missing.
-- **Never present an external module's workflows as core BMAD** — name the module and its `source`.
-- **Never guess an invocation name** — copy it verbatim from the manifest.
+- **Never present an add-on's workflows as core BMAD** — name the pack, module or record and its version.
+- **Never guess an invocation name** — copy it from the install's files.

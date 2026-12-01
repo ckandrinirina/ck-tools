@@ -2,16 +2,20 @@
 
 Used by Phases 2, 3.2 and 4.
 
-**The help CSV is authoritative for names.** This file maps intent to a *kind* of
-entry; the matching row in the installed CSV supplies the real name, invocation,
-phase and outputs. When no row matches an intent, say so rather than inventing one.
+**The installed menu is authoritative for names** (v4 agents and workflows, v6 help
+CSV, v7 `[skill.help]` + `routing.toml`). This file maps intent to a *kind* of
+entry; the matching entry in the install supplies the real name, invocation, phase
+and outputs. When nothing matches an intent, say so rather than inventing one.
 
 ## 1. Intent → entry
 
-Match the user's words to a row by searching the CSV `description` and label
-columns for the listed cues.
+Match the user's words against the menu's descriptions — v4 agent `whenToUse` and
+`commands`, v6 CSV `description` and label columns, v7 `when` / `summary` and
+`routing.toml` `when`. In v7, a `not_when` that matches sends the intent elsewhere,
+and a `[[routes]]` row that matches wins over a skill's own `when`. The Phase
+column uses v6 ids; translate with [flow.md §2](flow.md) for v4 and v7.
 
-| User intent | Look for a row whose description covers | Phase |
+| User intent | Look for an entry whose description covers | Phase |
 |---|---|---|
 | "I have a vague idea" | brainstorming, ideation, facilitation techniques | `1-analysis` |
 | "Is this idea any good?" | pressure-testing, working-backwards, stress-testing an idea | `1-analysis` |
@@ -57,7 +61,10 @@ that it does not need a BMAD workflow.
 ## 2. Artifact → phase
 
 Glob the resolved artifact roots and match case-insensitively on these cues.
-Names vary by version and by user; treat matches as evidence, not proof.
+Names vary by version and by user; treat matches as evidence, not proof. This
+table is the generic reading; the selected profile's state section is more exact
+and wins — [v4.md §6](v4.md) (story statuses), [v6.md §6](v6.md)
+(`sprint-status.yaml`), [v7.md §6–7](v7.md) (ticket tree, plan statuses).
 
 **An artifact may be a single file or a directory.** Large documents get sharded
 into a folder of numbered parts with an index (`PRD/00-index.md`,
@@ -75,28 +82,17 @@ because you only looked for a file.
 | Architecture document | `3-solutioning` in progress |
 | Epics / stories list | `3-solutioning` near complete |
 | Readiness report | `3-solutioning` complete → next is sprint planning |
-| Sprint status file | `4-implementation` — in the story cycle |
-| Story files with mixed states | Mid-loop — position from the sprint status file |
+| v6 sprint status file / v7 plan files / v4 story statuses | `4-implementation` — in the story cycle |
+| Story files with mixed states | Mid-loop — position from the version's state files |
 | Retrospective | An epic closed — next epic or next phase of work |
 
 ### Reading position inside the story cycle
 
-When a sprint-status file exists, read it — it is the most reliable state source
-in the project, better than any filename inference.
-
-It is self-documenting. Observed installs write a `sprint-status.yaml` whose
-header comments carry:
-
-- `story_location` — where story files actually live; trust this over the
-  configured path
-- `project`, `project_key`, `tracking_system` — whether tracking is file-system
-  based or wired to an external tracker
-- **`STATUS DEFINITIONS`** — the epic, story and retrospective states *this
-  version* uses, with their transitions
-
-Read the status vocabulary from the file's own definitions block rather than
-assuming a fixed set of states. Then report the specific story and its state, and
-name the next step from the CSV's dependency edges.
+Read the version's state files — they are the most reliable state source in the
+project, better than any filename inference. Read the status vocabulary from the
+install (v6 `STATUS DEFINITIONS` block, v7 plan frontmatter, v4 story `Status`)
+rather than assuming a fixed set. Then report the specific story and its state, and
+name the next step from the menu's dependency edges.
 
 ### Reporting rules
 
@@ -110,9 +106,10 @@ Phase 4 decides *whether* to go out. This section covers *where* and *how*.
 
 ### Where to look, in order
 
-1. The URL in the `_meta` row of `bmad-help.csv` (`output-location` column) —
-   BMAD publishes its own LLM-oriented docs index there. Read it from the CSV.
-2. `docs.bmad-method.org` — the documentation site.
+1. v6 only: the URL in the `_meta` row of `bmad-help.csv` (`output-location`
+   column). It has been seen returning 404 since v7 — fall back to 2 when it does.
+2. `docs.bmad-method.org` — the documentation site (v7). The v6 line's docs live
+   on the `V6.12` branch of the repository.
 3. `github.com/bmad-code-org/BMAD-METHOD` — releases for the current version,
    issues for known install problems.
 4. The npm package page for the published version.
@@ -121,12 +118,14 @@ Phase 4 decides *whether* to go out. This section covers *where* and *how*.
 
 - Report the latest version alongside the installed one and let the user decide.
   Never recommend upgrading mid-project without noting that workflow names and
-  layout change between minor versions.
+  layout change between versions — v6→v7 replaces the whole layout (the v7
+  `bmad setup` offers the migration), and v4 has no automated path.
 - Upstream documentation describes upstream. If it names a workflow this install
   does not have, that is a version gap — report it as such and keep routing to
   what is installed.
 - Quote the install command verbatim from the docs rather than from memory; it has
-  changed across the v6 line.
+  changed across versions (v7 also installs as a Claude Code plugin, and staying on
+  v6 needs a pinned `@6` install).
 - Never install, upgrade, or modify anything. Print the command.
 
 ### Offline
