@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [2.12.0] — 2026-12-01
+
+### Changed
+- **bmad-guide**: works with every BMAD version. Detection now picks one profile per install — v4 (`.bmad-core`: agents, workflow YAMLs, `core-config.yaml`, story statuses), v6 (`_bmad/_config` manifest and help CSV, `sprint-status.yaml`) or v7 (released 2026-11-29: `bmod.toml` help, `routing.toml`, TOML config layers, the ticket tree and plan-file statuses) — and reports a half-finished v6→v7 migration or two installs side by side. v4 is guided instead of refused, v7 installs are no longer mistaken for v6, and v6.12's relabelled phases are shown as installed. Never runs BMAD's own scripts. SKILL.md grew 11 % (11.1 → 12.3 KB) for the profile dispatch.
+
+### Fixed
+- **bmad-guide**: a task or question argument (`/ck-tools:bmad-guide what is sprint planning`) was ignored and answered with the orientation briefing; it is now routed or explained.
+
 ## [2.11.0] — 2026-11-27
 
 ### Added
