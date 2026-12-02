@@ -5,6 +5,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.0.0] — 2026-12-02
+
+A stabilization major: every finding of an audit and an independent review, verified and fixed.
+
+### Breaking
+- **disk-clean**: a worktree is "finished" only when it has at least one commit made on its own branch and those commits landed. A fresh, fast-forwarded or empty worktree is kept, and so is a finished one that holds ignored non-rebuildable files (`.env*`, databases, keys); their names are listed. Worktrees changed in the last hour keep their build output.
+- **disk-clean**: `docker-orphans` refuses a remote Docker (`DOCKER_HOST` not a local socket, or a non-local context) and never reads a path under an unmounted `/Volumes`, `/mnt` or `/media` as gone.
+- The retired 5-hour usage window code is gone; an old stored reading of it is dropped on read.
+- The disk band keeps one reading per volume instead of one shared reading.
+
+### Fixed
+- **pentest**: the `.ck-pentest/` git exclude works in a linked worktree (it failed, leaving PoCs and test credentials untracked-but-visible); PoCs never follow redirects and stay pinned to the target; `--resume`/`--fix` re-check the target; every hunter probe is re-checked against the rules before it runs; a `.localhost`/`.test` target must resolve to loopback.
+- **gh-issue, deliver, report**: a title is passed through a quoted heredoc, never inside `"…"`, so `$(…)` in a story heading cannot run.
+- **design-brief, showcase**: read the `_ck-code/` and `_ck-code-lite/` layouts (ck-code 7.36, lite 1.28); showcase drops the pre-v7 FEATURE_INDEX fallback.
+- **ck-disk**: no crash with `HOME` unset; GNU `stat` order on Linux; failed removals are counted as failed, not freed; paths with spaces are sized; `vm-trim` has a deadline; a malformed `installed_plugins.json` prints no traceback.
+- **review-guide**: fetches a PR into `refs/ck-review/N` (works after a force-push); `--staged` and an empty diff are handled.
+- `format.sh` follows the crate's Rust edition and never formats `_ck-code/` or `_ck-code-lite/`; read-only skills' `allowed-tools` patterns are word-bounded (`Bash(find *)`).
+- The shared bug reporter no longer crashes with `HOME` unset.
+
+### Changed
+- The "No AI references" rule lives once in `references/no-ai-references.md`; QUICK REFERENCE / STANDALONE GUIDELINES sections that repeated their skill are gone. pentest (+13 %), review-guide (+11 %) and disk-clean (+10 %) grew for the safety rules above.
+
 ## [2.14.0] — 2026-12-02
 
 ### Added
