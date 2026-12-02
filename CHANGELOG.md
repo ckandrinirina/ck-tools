@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-02
+
+### Added
+- **pentest**: attacks the current repo's web app or API the way a real attacker would, then fixes what it proves. Recon maps routes, the trust model and secrets from the code and runs only the scanners already installed. One new `vuln-hunter` agent per OWASP class (access control/IDOR, injection, XSS, auth and sessions, secrets and crypto, SSRF, files, misconfiguration, business logic, dependencies, LLM prompt injection) traces source to sink. Each finding is proved with a safe PoC against a local app or a staging host the user names and confirms; production and third-party hosts get the white-box pass only. Fixes are test-first on `security/<date>`, and a fix counts only once its PoC fails. The report, PoCs and state stay in a git-excluded `.ck-pentest/`; nothing is committed. `--report-only`, `--fix`, `--resume` and `--class` scope a run. Live-tested on a planted notes app: 13 findings, 9 fixed with 10 regression tests.
+
 ## [2.13.0] — 2026-12-01
 
 ### Added
