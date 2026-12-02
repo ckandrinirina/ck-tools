@@ -7,7 +7,7 @@ model: haiku
 context: fork
 agent: Explore
 background: false
-allowed-tools: Bash(ls*) Bash(find*) Bash(cat*) Bash(head*) Bash(grep*)
+allowed-tools: Bash(ls *) Bash(find *) Bash(cat *) Bash(head *) Bash(grep *)
 disallowed-tools: Write, Edit, NotebookEdit
 ---
 

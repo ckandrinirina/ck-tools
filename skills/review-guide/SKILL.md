@@ -40,7 +40,16 @@ DEFAULT=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo 
 BASE=$(git merge-base "$DEFAULT" HEAD); HEAD_SHA=$(git rev-parse HEAD)
 ```
 
-For a named branch, replace `HEAD` with it. Never hardcode `main` when `origin/HEAD` resolves.
+For a named branch, replace `HEAD` with it; for a PR, with `refs/ck-review/<N>` (0.2) and
+`DEFAULT` with `origin/<baseRefName>`. Never hardcode `main` when `origin/HEAD` resolves.
+
+**`--staged`**: there is no range. Read `git diff --cached --numstat -M` / `--summary -M`, and
+each chunk with `git diff --cached -M -- <paths>`; there is no `$BASE...$HEAD` and no log.
+
+**Empty diff — stop, never build a map.** Check before Phase 1: `--staged` with nothing staged
+(`git diff --cached --quiet`), or a range whose `git diff --quiet "$BASE...$HEAD"` succeeds —
+the usual cause is being on the default branch itself, where `BASE` equals `HEAD`. Say which
+case it is and ask for a PR, a branch, a range or staged changes; review nothing.
 
 ### 0.2 PR target
 
@@ -49,8 +58,11 @@ gh pr view 123 --json number,title,body,baseRefName,headRefName,additions,deleti
 gh pr diff 123 --name-only
 ```
 
-When the PR's head branch is fetchable, prefer `git fetch origin pull/123/head:ck-review-123`
-and local `git diff` from then on — it supports per-file and `-M` rename detection, which
+When the PR's head branch is fetchable, prefer
+`git fetch origin +pull/123/head:refs/ck-review/123` (the `+` lets a force-pushed PR update the
+ref; the ref lives outside `refs/heads`, so no local branch is created or checked out), then
+`HEAD_SHA=$(git rev-parse refs/ck-review/123)` and `BASE=$(git merge-base origin/<baseRefName> "$HEAD_SHA")`
+(fetch the base branch first if `origin/<baseRefName>` is missing), and local `git diff` from then on — it supports per-file and `-M` rename detection, which
 `gh pr diff` does not.
 
 ### 0.3 Resume check

@@ -57,9 +57,15 @@ Closes #<issue_number>
 
 ## gh pr create Command
 
+The subject line is data: pass it through a quoted heredoc into a variable, never inside `"…"`.
+
 ```bash
+TITLE=$(cat <<'TITLE'
+<commit subject line>
+TITLE
+)
 gh pr create \
-  --title "<commit subject line>" \
+  --title "$TITLE" \
   --base <target-branch> \
   --body "$(cat <<'EOF'
 <PR body from a template above>

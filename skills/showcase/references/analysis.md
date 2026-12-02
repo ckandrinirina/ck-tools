@@ -5,21 +5,21 @@ architecture docs; fall back to manifests and codebase.
 
 ## ck-code architecture docs (primary source)
 
-When `docs/architecture/` exists, these are authored by ck-code and are the
+When `_ck-code/docs/architecture/` (layout v8) or the legacy `docs/architecture/` exists — the
+former first — these are authored by ck-code and are the
 source of truth. Read in this order, stopping when you have enough:
 
 | File | What it gives the site |
 |---|---|
-| `docs/architecture/README.md` | Product overview, purpose, one-paragraph pitch |
-| `docs/architecture/tech-stack.md` | Platforms in use (read for platform detection only — **do not** put a tech-stack section on the site) |
-| `docs/architecture/_shared.md` | Cross-cutting concepts, naming, domain language |
-| `docs/architecture/features/<slug>/index.md` | One feature each — title + summary → a feature card |
-| `tasks/EPICS_INDEX.md` | ck-code v7 (gitignored, generated — run `ck-index` first when available): one row per epic, `Epic \| Plan \| Status \| Stories \| Docs \| Description`, status `MERGED`/`DONE`/`IN PROGRESS`/`TODO` |
-| `tasks/FEATURE_INDEX.md` | Pre-v7 fallback when `EPICS_INDEX.md` is absent: feature list with one-line descriptions and status (DONE/IN PROGRESS/TODO) |
+| `<arch>/README.md` | Product overview, purpose, one-paragraph pitch |
+| `<arch>/tech-stack.md` | Platforms in use (read for platform detection only — **do not** put a tech-stack section on the site) |
+| `<arch>/_shared.md` | Cross-cutting concepts, naming, domain language |
+| `<arch>/features/<slug>/index.md` | One feature each — title + summary → a feature card |
+| `_ck-code/tasks/EPICS_INDEX.md` (legacy `tasks/EPICS_INDEX.md`) | ck-code (gitignored, generated — run `ck-index` first when available): one row per epic, `Epic \| Plan \| Status \| Stories \| Docs \| Description`, status `MERGED`/`DONE`/`IN PROGRESS`/`TODO` |
 
-Feature cards come from the index's descriptions (`EPICS_INDEX.md`, else
-`FEATURE_INDEX.md`) + each feature's `index.md`. Use status to optionally mark
-"Coming soon" on TODO/IN-PROGRESS features; with neither index, mark no status. Recency check: `git log -1 --format=%cr -- docs/architecture/`; treat
+`<arch>` is the architecture folder found above. Feature cards come from the index's
+descriptions (`EPICS_INDEX.md`) + each feature's `index.md`. Use status to optionally mark
+"Coming soon" on TODO/IN-PROGRESS features; without the index, mark no status. Recency check: `git log -1 --format=%cr -- <arch>/`; treat
 docs older than ~90 days with no recent commits as stale and cross-check the code.
 
 ## Fallback — manifests by ecosystem

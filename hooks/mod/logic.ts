@@ -34,13 +34,9 @@ const LABELS: Record<string, string> = {
   spend_limit: "$",
 };
 
-// Windows Claude no longer enforces: dropped wherever a reading enters, so an engine that still
-// reports one, or a reading saved by an older ck-tools, is never drawn, toasted or reported.
-const RETIRED = new Set(["five_hour"]);
-
-export function isLive(r: { kind: string }): boolean {
-  return !RETIRED.has(r.kind);
-}
+// Only the windows above are drawn: an unknown one (an engine's, or a snapshot an older ck-tools
+// left in $.store.last) is dropped wherever a reading enters or is read back.
+export const isKnown = (r: { kind: string }): boolean => Object.hasOwn(LABELS, r.kind);
 
 // Projected use at reset below SAFE is safe, below 100 is tight, above runs out.
 export const SAFE = 85;
@@ -86,12 +82,12 @@ export function pace(r: Reading, now: number): Pace {
   };
 }
 
-// 7d before anything else, so the band reads the same every time; retired windows left out.
+// 7d before anything else, so the band reads the same every time; unknown windows left out.
 export function paces(snapshot: Snapshot | null, now: number): Pace[] {
   if (!snapshot) return [];
   const order = (k: string) => (k === "seven_day" ? 0 : 1);
   return snapshot.readings
-    .filter(isLive)
+    .filter(isKnown)
     .sort((a, b) => order(a.kind) - order(b.kind))
     .map((r) => pace(r, now));
 }
@@ -220,7 +216,7 @@ export function alertsFor(
 
 // Readings as the engine hands them, frozen: copied to plain data for state and store.
 export function toReadings(list: readonly Reading[]): Reading[] {
-  return list.filter(isLive).map((r) => ({
+  return list.filter(isKnown).map((r) => ({
     kind: r.kind,
     percentUsed: r.percentUsed,
     ...(r.resetsAt ? { resetsAt: r.resetsAt } : {}),

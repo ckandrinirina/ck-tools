@@ -10,13 +10,13 @@ test("parseDf reads the size and Available columns of the last line", () => {
   const mac =
     "Filesystem   1024-blocks      Used Available Capacity  Mounted on\n" +
     "/dev/disk1s1   488245288 413420424  57795040    88%    /System/Volumes/Data\n";
-  expect(parseDf(mac)).toEqual({ totalKb: 488245288, freeKb: 57795040 });
+  expect(parseDf(mac)).toEqual({ totalKb: 488245288, freeKb: 57795040, mount: "/System/Volumes/Data" });
   const spaced = "Filesystem 1024-blocks Used Available Capacity Mounted on\nmap auto home 0 0 0 100% /home\n";
   expect(parseDf(spaced)).toBeUndefined();
   expect(parseDf("")).toBeUndefined();
   expect(parseDf("fatal: not df\n")).toBeUndefined();
   const linux = "Filesystem 1024-blocks Used Available Capacity Mounted on\nmy disk 1000 400 600 40% /\n";
-  expect(parseDf(linux)).toEqual({ totalKb: 1000, freeKb: 600 });
+  expect(parseDf(linux)).toEqual({ totalKb: 1000, freeKb: 600, mount: "/" });
 });
 
 test("diskLevel is GB only: low under the threshold, critical under a quarter", () => {

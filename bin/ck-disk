@@ -12,12 +12,14 @@
 # (colon-separated), else ~/Dev ~/dev ~/Projects ~/projects ~/code ~/src ~/work, plus the
 # current repository. Every category removes only what can be rebuilt or downloaded again,
 # or what a removed checkout owned. A worktree with uncommitted or unmerged work, one whose
-# git status fails, or one locked by a live process is reported and never touched; a running
-# container is never removed; named Docker volumes and the main checkout's build output are
-# only cleaned when their own key is passed.
+# git status fails, or one locked by a live process is reported and never touched; a fresh
+# worktree (its branch has no commit of its own yet) is kept; a running container is never
+# removed; named Docker volumes are only removed by name (--volume); the main checkout's build
+# output is never touched.
 # bash 3.2 compatible.
 
 set -uo pipefail
+: "${HOME:=$(cd ~ 2>/dev/null && pwd || echo /)}"; export HOME
 
 die() { echo "ck-disk: ERROR — $*" >&2; exit 2; }
 NL='
@@ -26,9 +28,23 @@ US="$(printf '\037')"
 BUILD_NAMES="target node_modules dist build out .next .nuxt .svelte-kit .turbo .parcel-cache .angular coverage .gradle .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache DerivedData"
 TMPD="${TMPDIR:-/tmp}"; TMPD="${TMPD%/}"
 
-kb_of() { [ $# -gt 0 ] || { echo 0; return; }; du -sk "$@" 2>/dev/null | awk '{s+=$1} END{print s+0}'; }
+kb_of() { local p; for p in "$@"; do [ -n "$p" ] && du -sk -- "$p" 2>/dev/null; done | awk '{s+=$1} END{print s+0}'; }
+kb_list() { local p; while IFS= read -r p; do [ -n "$p" ] && du -sk -- "$p" 2>/dev/null; done | awk '{s+=$1} END{print s+0}'; }   # newline-separated paths on stdin
 human() { awk -v k="${1:-0}" 'BEGIN{ if (k >= 1048576) printf "%.1f GB", k/1048576; else if (k >= 1024) printf "%d MB", k/1024; else printf "%d KB", k }'; }
 has() { command -v "$1" >/dev/null 2>&1; }
+# with_deadline <seconds> <cmd…> — the command's status, or 124 when it ran past the deadline
+with_deadline() {
+  local s="$1" p i=0; shift
+  "$@" >/dev/null 2>&1 &
+  p=$!
+  while kill -0 "$p" 2>/dev/null; do
+    [ "$i" -lt $((s * 5)) ] || { kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; return 124; }
+    sleep 0.2; i=$((i + 1))
+  done
+  wait "$p"
+}
+# 0 when a file of the checkout changed in the last 60 minutes: someone is working there
+wt_recent() { [ -n "$(find "$1" -name .git -prune -o -type f -mmin -60 -print 2>/dev/null | head -1)" ]; }
 # git on a repository found by scanning: its own config must never run a command
 # (core.fsmonitor runs on every status), so config-driven execution is switched off.
 g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.untrackedCache=false "$@"; }
@@ -39,7 +55,7 @@ RIDS=""
 # A root is kept once: on a case-insensitive disk ~/dev and ~/Dev are one folder, told
 # apart by device and inode, never by spelling.
 add_root() { local r id; r="$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P)" || return 0
-  id="$(stat -f '%d:%i' "$r" 2>/dev/null || stat -c '%d:%i' "$r" 2>/dev/null)"
+  id="$(stat -c '%d:%i' "$r" 2>/dev/null || stat -f '%d:%i' "$r" 2>/dev/null)"   # GNU first: its `stat -f` succeeds with other output
   case "$NL$RIDS$NL" in *"$NL$id$NL"*) return 0 ;; esac
   RIDS="$RIDS${RIDS:+$NL}$id"; ROOTS="$ROOTS${ROOTS:+$NL}$r"; }
 
@@ -63,6 +79,25 @@ landed_in() {  # repo sha → 0 when sha is contained in one of them
   return 1
 }
 
+# A branch has commits of its own when its tip moved since the branch was created (the oldest
+# reflog entry is the start point). No reflog, or a tip still on the start point, proves none:
+# such a worktree is fresh (or unprovable) and is kept — a clean checkout of main is not "done".
+own_commits() {  # repo branch → 0 when a commit was made on the branch (not just fast-forwarded to)
+  [ -n "$2" ] || return 1
+  g -C "$1" reflog show --format=%gs "refs/heads/$2" 2>/dev/null | grep '^commit' >/dev/null
+}
+# Ignored paths that are not rebuildable output (.env, *.db, keys…): any path with a component
+# named in BUILD_NAMES is rebuildable and does not count. Up to 5, comma-separated.
+ignored_precious() {  # worktree
+  g -C "$1" --no-optional-locks status --ignored --porcelain 2>/dev/null | sed -n 's/^!! //p' \
+    | awk -v names="$BUILD_NAMES" 'BEGIN { n = split(names, a, " "); for (i = 1; i <= n; i++) b[a[i]] = 1 }
+        { p = $0; sub(/\/$/, "", p); m = split(p, c, "/"); for (i = 1; i <= m; i++) if (c[i] in b) next; print p }' \
+    | head -5 | paste -sd, - | sed 's/,/, /g'
+}
+ignored_names() {  # worktree → up to 5 gitignored paths, comma-separated
+  g -C "$1" --no-optional-locks status --ignored --porcelain 2>/dev/null | sed -n 's/^!! //p' | head -5 | paste -sd, - | sed 's/,/, /g'
+}
+
 # One row per linked worktree: path, branch, state (done | why it is kept). The first entry
 # git lists is the main checkout, never a row — whatever spelling its path was reached by.
 worktrees() {
@@ -74,7 +109,7 @@ worktrees() {
 }
 
 wt_rows() {  # porcelain blocks of linked worktrees → rows
-  local wt="" br="" lk="" sha="" pid why line repo st
+  local wt="" br="" lk="" sha="" pid why line repo st ign
     while IFS= read -r line; do
       case "$line" in
         "worktree "*) wt="${line#worktree }" ;;
@@ -84,9 +119,11 @@ wt_rows() {  # porcelain blocks of linked worktrees → rows
         "")
           if [ -n "$wt" ] && [ -d "$wt" ]; then
             repo="$(g -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+            [ -n "$repo" ] || { wt=""; br=""; lk=""; sha=""; continue; }
             repo="$(dirname -- "$repo")"
+            [ "$repo" != . ] || { wt=""; br=""; lk=""; sha=""; continue; }
             # belt and braces: a checkout whose git dir is the common dir is a main one
-            [ "$(g -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" != "$repo/.git" ] || { wt=""; continue; }
+            [ "$(g -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" != "$repo/.git" ] || { wt=""; br=""; lk=""; sha=""; continue; }
             why=""
             if [ -n "$lk" ]; then
               pid="$(printf '%s' "$lk" | sed -n 's/.*(pid \([0-9][0-9]*\).*/\1/p')"
@@ -98,7 +135,16 @@ wt_rows() {  # porcelain blocks of linked worktrees → rows
               st="$(g -C "$wt" --no-optional-locks status --porcelain 2>/dev/null)" || why="git status failed"
               [ -n "$why" ] || [ -z "$st" ] || why="uncommitted changes"
             fi
+            # "done" needs commits of the branch's own, all landed; a fresh worktree is kept
+            if [ -z "$why" ] && ! own_commits "$repo" "$br" "$sha"; then
+              ign="$(ignored_names "$wt")"
+              why="no commits of its own yet${ign:+ (ignored files: $ign)}"
+            fi
             [ -n "$why" ] || landed_in "$repo" "$sha" || why="unmerged commits"
+            if [ -z "$why" ]; then
+              ign="$(ignored_precious "$wt")"
+              [ -z "$ign" ] || why="holds ignored files: $ign"
+            fi
             printf '%s%s%s%s%s\n' "$wt" "$US" "$br" "$US" "${why:-done}"
           fi
           wt=""; br=""; lk=""; sha="" ;;
@@ -135,13 +181,38 @@ dk_up() {  # 0 when a daemon answers within 5 s
   [ "$DK" = 1 ]
 }
 
+# 0 when the daemon is this machine's own: "gone" is only provable against local paths.
+# Prints the reason and fails for DOCKER_HOST, or a context that is neither `default` nor a
+# local unix socket (Colima, Docker Desktop).
+dk_local() {
+  local ctx host
+  # a local socket (Colima, OrbStack) is this host; anything else is someone else's daemon
+  case "${DOCKER_HOST:-}" in ""|unix://*) ;; *) echo "DOCKER_HOST is set to a remote daemon"; return 1 ;; esac
+  ctx="$(docker context show 2>/dev/null)" || { echo "docker context unreadable"; return 1; }
+  [ -n "$ctx" ] && [ "$ctx" != default ] || return 0
+  host="$(docker context inspect "$ctx" --format '{{.Endpoints.docker.Host}}' 2>/dev/null)"
+  case "$host" in unix://*) return 0 ;; esac
+  echo "docker context $ctx is not local"; return 1
+}
+
+# A path under a top-level mount that is not mounted (an unplugged disk, a dropped share) is
+# not "gone": 0 when $1 sits under one of those.
+mount_missing() {
+  local top
+  case "$1" in
+    /Volumes/?*|/mnt/?*|/media/?*) top="/$(printf '%s' "${1#/}" | cut -d/ -f1,2)"; [ -d "$top" ] || return 0 ;;
+  esac
+  return 1
+}
+
 # Containers whose compose working dir no longer exists: a removed checkout's. Rows:
 # id, state, project, name, working dir.
 dk_orphans() {
   local id st wd pj nm
+  dk_local >/dev/null || return 0
   docker ps -a --no-trunc --format "{{.ID}}$US{{.State}}$US{{.Label \"com.docker.compose.project.working_dir\"}}$US{{.Label \"com.docker.compose.project\"}}$US{{.Names}}" 2>/dev/null \
     | while IFS="$US" read -r id st wd pj nm; do
-        [ -n "$wd" ] && [ ! -d "$wd" ] && printf '%s%s%s%s%s%s%s%s%s\n' "$id" "$US" "$st" "$US" "$pj" "$US" "$nm" "$US" "$wd"
+        [ -n "$wd" ] && [ ! -d "$wd" ] && ! mount_missing "$wd" && printf '%s%s%s%s%s%s%s%s%s\n' "$id" "$US" "$st" "$US" "$pj" "$US" "$nm" "$US" "$wd"
       done
 }
 
@@ -154,7 +225,7 @@ dk_df_kb() {
   docker system df --format '{{.Type}}|{{.Reclaimable}}' 2>/dev/null | awk -F'|' -v t="$1" '$1 == t {
     split($2, a, " "); v = a[1]; u = v; gsub(/[0-9.]/, "", u); gsub(/[^0-9.]/, "", v)
     m = (u == "GB") ? 1048576 : (u == "MB") ? 1024 : (u == "kB" || u == "KB") ? 1 : (u == "TB") ? 1073741824 : 0
-    printf "%d", v * m }'
+    printf "%d", v * m; seen = 1 } END { if (!seen) printf "0" }'
 }
 
 vm_disk() {  # path of a Colima VM's disk image dir, when there is one
@@ -176,13 +247,16 @@ pw_old() {  # browser revisions below the newest of their kind
 plugin_old() {  # cached plugin versions no install points at and untouched for 7 days
   local f="$HOME/.claude/plugins/installed_plugins.json" c="$HOME/.claude/plugins/cache"
   [ -f "$f" ] && [ -d "$c" ] && has python3 || return 0
-  python3 -I - "$f" "$c" <<'PY'
+  python3 -I - "$f" "$c" 2>/dev/null <<'PY'
 import json, os, sys, time
 keep = set()
-for rows in json.load(open(sys.argv[1])).get("plugins", {}).values():
-    for r in rows if isinstance(rows, list) else [rows]:
-        p = r.get("installPath")
-        if p: keep.add(os.path.realpath(p))
+try:  # an unreadable or oddly shaped install list proves nothing in use: report nothing
+    for rows in json.load(open(sys.argv[1])).get("plugins", {}).values():
+        for r in rows if isinstance(rows, list) else [rows]:
+            p = r.get("installPath")
+            if p: keep.add(os.path.realpath(p))
+except Exception:
+    sys.exit(0)
 root = sys.argv[2]
 for mkt in os.listdir(root):
     if mkt.startswith("temp_"): continue
@@ -216,23 +290,29 @@ row() { printf '%-17s %9s  %s\n' "$1" "$(human "$2")" "$3"; }
 detail() { printf '                    · %s\n' "$1"; }
 
 scan() {
-  local rows wt br why done_kb=0 done_n=0 kept_kb=0 kept_n=0 d kb n list v pj
+  local rows wt br why done_kb=0 done_n=0 kept_kb=0 kept_n=0 fresh_kb=0 fresh_n=0 d kb n list v pj
   rows="$(worktrees)"
   while IFS="$US" read -r wt br why; do
     [ -n "$wt" ] || continue
+    case "$why" in
+      "no commits of its own"*|"holds ignored files"*)   # report only: never removed
+        kb="$(kb_of "$wt")"; fresh_kb=$((fresh_kb + kb)); fresh_n=$((fresh_n + 1))
+        detail "$wt ($br) — $why" >>"$W/fresh" ;;
+    esac
     if [ "$why" = "done" ]; then
       kb="$(kb_of "$wt")"; done_kb=$((done_kb + kb)); done_n=$((done_n + 1))
       detail "$(human "$kb") $wt ($br)" >>"$W/done"
     elif [ "$why" != "locked by a live process" ]; then   # a running agent builds there
+      ! wt_recent "$wt" || continue                       # touched within the hour: in use
       list="$(build_dirs "$wt")"; [ -n "$list" ] || continue
-      # shellcheck disable=SC2046
-      kb="$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))"; kept_kb=$((kept_kb + kb)); kept_n=$((kept_n + 1))
+      kb="$(printf '%s\n' "$list" | kb_list)"; kept_kb=$((kept_kb + kb)); kept_n=$((kept_n + 1))
       detail "$(human "$kb") of build output in $wt — $why" >>"$W/kept"
     fi
   done <<EOF
 $rows
 EOF
-  [ "$done_n" = 0 ] || { row worktrees "$done_kb" "$done_n finished worktree(s): merged, clean, unlocked — removed with their branch and Docker containers"; cat "$W/done"; }
+  [ "$done_n" = 0 ] || { row worktrees "$done_kb" "$done_n finished worktree(s): own commits landed, clean, unlocked — removed with their branch and Docker containers"; cat "$W/done"; }
+  [ "$fresh_n" = 0 ] || { row worktrees-kept "$fresh_kb" "$fresh_n worktree(s) never removed: no commit of their own yet, or holding ignored files that cannot be rebuilt (.env, databases, keys) — report only"; cat "$W/fresh"; }
   [ "$kept_n" = 0 ] || { row worktree-builds "$kept_kb" "build output in $kept_n kept worktree(s) — source and commits stay"; cat "$W/kept"; }
 
   if dk_up; then
@@ -263,16 +343,13 @@ EOF
   fi
 
   list="$(qa_files)"
-  # shellcheck disable=SC2046
-  [ -z "$list" ] || row qa-logs "$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
+  [ -z "$list" ] || row qa-logs "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
   d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"
   [ ! -d "$d" ] || row replicate-cache "$(kb_of "$d")" "ck-replicate browser profiles"
   list="$(pw_old)"
-  # shellcheck disable=SC2046
-  [ -z "$list" ] || { row playwright-old "$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))" "Playwright browser revisions older than the newest of their kind"; printf '%s\n' "$list" | while IFS= read -r d; do detail "${d##*/}"; done; }
+  [ -z "$list" ] || { row playwright-old "$(printf '%s\n' "$list" | kb_list)" "Playwright browser revisions older than the newest of their kind"; printf '%s\n' "$list" | while IFS= read -r d; do detail "${d##*/}"; done; }
   list="$(plugin_old)"
-  # shellcheck disable=SC2046
-  [ -z "$list" ] || row plugin-cache "$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))" "$(printf '%s\n' "$list" | grep -c .) cached Claude Code plugin version(s) no install uses"
+  [ -z "$list" ] || row plugin-cache "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) cached Claude Code plugin version(s) no install uses"
 
   d="$(npm_dir)";  [ -z "$d" ] || row npm "$(kb_of "$d")" "npm cache and npx packages (every npx run adds one) — downloaded again on demand"
   d="$(pnpm_dir)"; [ -z "$d" ] || [ ! -d "$d" ] || row pnpm "$(kb_of "$d")" "pnpm store, all majors — pnpm store prune drops what no project references (current major only)"
@@ -289,13 +366,15 @@ EOF
 say() { echo "ck-disk: $1"; }
 
 clean_one() {
-  local key="$1" kb0 kb1 list wt br why n d v pj repo busy r
+  local key="$1" kb0 kb1 list wt br why n d v pj repo busy r f t why2
   case "$key" in
     worktrees)
-      n=0; kb0=0; busy=0
+      n=0; kb0=0; busy=0; f=0
       while IFS="$US" read -r wt br why; do
         [ "$why" = "done" ] || continue
-        repo="$(dirname -- "$(g -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+        repo="$(g -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+        [ -n "$repo" ] && repo="$(dirname -- "$repo")"
+        [ -n "$repo" ] && [ "$repo" != . ] || continue
         # a running container still uses the checkout: keep both; stopped ones go with it
         if dk_up; then
           if [ -n "$(docker ps -q --filter "label=com.docker.compose.project.working_dir=$wt" --filter status=running 2>/dev/null)" ]; then
@@ -303,35 +382,45 @@ clean_one() {
           fi
           docker ps -aq --filter "label=com.docker.compose.project.working_dir=$wt" 2>/dev/null | xargs docker rm -v >/dev/null 2>&1
         fi
-        kb0=$((kb0 + $(kb_of "$wt")))
+        kb1="$(kb_of "$wt")"
         g -C "$repo" worktree unlock "$wt" >/dev/null 2>&1
         if g -C "$repo" worktree remove --force "$wt" 2>/dev/null; then
-          n=$((n + 1)); [ -z "$br" ] || g -C "$repo" branch -d "$br" >/dev/null 2>&1
+          n=$((n + 1)); kb0=$((kb0 + kb1)); [ -z "$br" ] || g -C "$repo" branch -d "$br" >/dev/null 2>&1
+        else
+          f=$((f + 1))
         fi
       done <<EOF
 $(worktrees)
 EOF
-      say "worktrees — removed $n finished worktree(s), $(human "$kb0")"
+      say "worktrees — removed $n finished worktree(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed")"
       [ "$busy" = 0 ] || say "worktrees — kept $busy with a running container (stop it, then clean again)" ;;
     worktree-builds)
-      kb0=0; n=0
+      kb0=0; n=0; f=0
       while IFS="$US" read -r wt br why; do
         [ -n "$wt" ] && [ "$why" != "done" ] && [ "$why" != "locked by a live process" ] || continue
+        ! wt_recent "$wt" || continue     # a file changed within the hour: someone works there
         list="$(build_dirs "$wt")"; [ -n "$list" ] || continue
-        # shellcheck disable=SC2046
-        kb0=$((kb0 + $(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))))
-        printf '%s\n' "$list" | while IFS= read -r d; do rm -rf "$d"; done
+        while IFS= read -r d; do
+          [ -n "$d" ] || continue
+          kb1="$(kb_of "$d")"
+          if rm -rf "$d" 2>/dev/null && [ ! -e "$d" ]; then kb0=$((kb0 + kb1)); else f=$((f + 1)); fi
+        done <<EOL
+$list
+EOL
         n=$((n + 1))
       done <<EOF
 $(worktrees)
 EOF
-      say "worktree-builds — freed $(human "$kb0") of build output in $n kept worktree(s)" ;;
+      say "worktree-builds — freed $(human "$kb0") of build output in $n kept worktree(s)$([ "$f" = 0 ] || echo ", $f failed")" ;;
     docker-orphans)
       dk_up || { say "docker-orphans — Docker is not running, skipped"; return; }
-      list="$(dk_orphans)"; n=0; r=0
+      why2="$(dk_local)" || { say "docker-orphans — refused: $why2 (a path is only proven gone on this machine's own Docker)"; return; }
+      list="$(dk_orphans)"; n=0; r=0; f=0; t=0
       # stopped ones only: a running container is in use, whatever its checkout's fate
       if [ -n "$list" ]; then
+        t="$(printf '%s\n' "$list" | awk -F"$US" '$2 != "running"' | grep -c .)"
         n="$(printf '%s\n' "$list" | awk -F"$US" '$2 != "running" { print $1 }' | xargs docker rm -v 2>/dev/null | grep -c .)"
+        f=$((t - n))
         r="$(printf '%s\n' "$list" | awk -F"$US" '$2 == "running"' | grep -c .)"
       fi
       # Volumes of a removed worktree's own compose project. Only a project named after its
@@ -344,11 +433,11 @@ EOF
       while IFS="$US" read -r vol pj; do
         [ -n "$pj" ] && printf '%s\n' "$v" | grep -qx -- "$pj" || continue
         [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$pj" 2>/dev/null)" ] || continue
-        docker volume rm "$vol" >/dev/null 2>&1 && d=$((d + 1))
+        if docker volume rm "$vol" >/dev/null 2>&1; then d=$((d + 1)); else f=$((f + 1)); fi
       done <<EOF
 $(dk_dangling)
 EOF
-      say "docker-orphans — removed $n container(s) and $d volume(s) of removed checkouts"
+      say "docker-orphans — removed $n container(s) and $d volume(s) of removed checkouts$([ "$f" = 0 ] || echo ", $f failed")"
       [ "$r" = 0 ] || say "docker-orphans — kept $r running container(s) (stop them, then clean again)" ;;
     docker-cache)
       dk_up || { say "docker-cache — Docker is not running, skipped"; return; }
@@ -357,23 +446,28 @@ EOF
       say "docker-cache — freed about $(human "$kb0") of unused images and build cache" ;;
     docker-anon)
       dk_up || { say "docker-anon — Docker is not running, skipped"; return; }
-      n=0
+      n=0; f=0
       while IFS="$US" read -r v pj; do
-        is_anon "$v" && docker volume rm "$v" >/dev/null 2>&1 && n=$((n + 1))
+        is_anon "$v" || continue
+        if docker volume rm "$v" >/dev/null 2>&1; then n=$((n + 1)); else f=$((f + 1)); fi
       done <<EOF
 $(dk_dangling)
 EOF
-      say "docker-anon — removed $n anonymous volume(s)" ;;
+      say "docker-anon — removed $n anonymous volume(s)$([ "$f" = 0 ] || echo ", $f failed")" ;;
     vm-trim)
       has colima || { say "vm-trim — colima not installed, skipped"; return; }
       d="$(vm_disk)"; kb0="$(kb_of "$d")"
-      colima ssh -- sudo fstrim -a >/dev/null 2>&1 || { say "vm-trim — colima is not running, skipped"; return; }
+      with_deadline 120 colima ssh -- sudo fstrim -a
+      case $? in
+        0) ;;
+        124) say "vm-trim — colima did not answer within 120 s, skipped"; return ;;
+        *) say "vm-trim — colima is not running, skipped"; return ;;
+      esac
       kb1="$(kb_of "$d")"
       say "vm-trim — Colima VM disk $(human "$kb0") → $(human "$kb1")" ;;
     qa-logs)
       list="$(qa_files)"
-      # shellcheck disable=SC2046
-      kb0="$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))"
+      kb0="$(printf '%s\n' "$list" | kb_list)"
       # files only, deleted by find itself (it never follows a symlink), then empty run dirs
       find "$TMPD" -maxdepth 1 -type f \( -name 'ck-[0-9]*.log*' -o -name 'ck-lite-[0-9]*.log*' \) -mmin +1440 -exec rm -f {} + 2>/dev/null
       find "$TMPD/ck-qa-run" "$TMPD/ck-lite-qa-run" -mindepth 2 -maxdepth 3 -type f -mmin +1440 -exec rm -f {} + 2>/dev/null
@@ -384,14 +478,12 @@ EOF
       say "replicate-cache — freed $(human "$kb0")" ;;
     playwright-old)
       list="$(pw_old)"
-      # shellcheck disable=SC2046
-      kb0="$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))"
+      kb0="$(printf '%s\n' "$list" | kb_list)"
       printf '%s\n' "$list" | while IFS= read -r d; do [ -z "$d" ] || rm -rf "$d"; done
       say "playwright-old — freed $(human "$kb0") (a project pinned to an older Playwright downloads it again)" ;;
     plugin-cache)
       list="$(plugin_old)"
-      # shellcheck disable=SC2046
-      kb0="$(kb_of $(printf '%s\n' "$list" | tr '\n' ' '))"
+      kb0="$(printf '%s\n' "$list" | kb_list)"
       printf '%s\n' "$list" | while IFS= read -r d; do [ -z "$d" ] || rm -rf "$d"; done
       say "plugin-cache — freed $(human "$kb0")" ;;
     npm|pnpm|yarn|brew|pip|uv)
@@ -447,7 +539,7 @@ case "$CMD" in
   scan)
     W="$(mktemp -d "$TMPD/ck-disk.XXXXXX")" || die "no temp dir"
     trap 'rm -rf "$W"' EXIT
-    : >"$W/done"; : >"$W/kept"
+    : >"$W/done"; : >"$W/kept"; : >"$W/fresh"
     scan ;;
   clean)
     [ -n "$KEYS$VOLS" ] || die "clean needs at least one key (see ck-disk scan) or --volume <name>"

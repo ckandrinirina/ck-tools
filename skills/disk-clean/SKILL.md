@@ -2,7 +2,7 @@
 name: disk-clean
 description: Use when the disk is full or filling up, when dev work seems to leave space behind — finished git worktrees, Docker containers, volumes or images from test runs, a Colima VM disk that only grows, test logs, npm/npx, pnpm, Homebrew, pip or Playwright caches — or when the user asks what is using disk space and what can safely be freed. Argument is optional `--root <dir>` (repeatable) for where repositories live.
 argument-hint: "[--root <dir>]…"
-allowed-tools: Bash(ck-disk*) Bash(df *)
+allowed-tools: Bash(ck-disk *) Bash(df *)
 effort: medium
 ---
 
@@ -18,8 +18,8 @@ in its code, not in this prose.
 ## INPUT
 
 `$ARGUMENTS` — optional `--root <dir>`, repeatable: where git repositories are looked for
-(depth ≤ 3). Default: `CK_DISK_ROOTS` (colon-separated), else `~/Dev`, `~/Projects`, `~/code`,
-`~/src`, `~/work`, plus the current repository.
+(depth ≤ 3). Default: `CK_DISK_ROOTS` (colon-separated), else `~/Dev`, `~/dev`, `~/Projects`,
+`~/projects`, `~/code`, `~/src`, `~/work`, plus the current repository.
 
 ## PHASE 1: SCAN
 
@@ -34,9 +34,10 @@ The keys it can print:
 
 | Key | What it frees |
 |---|---|
-| `worktrees` | linked worktrees that are merged, clean and not locked by a live process — removed with their branch and their stopped Docker containers; one with a running container is kept |
-| `worktree-builds` | `target/`, `node_modules/`, … in worktrees kept for unmerged or uncommitted work — source and commits stay |
-| `docker-orphans` | stopped containers (and that worktree's own compose volumes) whose working directory no longer exists — running ones are listed, never removed |
+| `worktrees` | linked worktrees whose branch has commits of its own that all landed, clean, free of non-rebuildable ignored files and not locked by a live process — removed with their branch and their stopped Docker containers; a fresh worktree with no commits yet, or one with a running container, is kept |
+| `worktrees-kept` | report only — worktrees with no commit of their own yet, or finished ones holding ignored files that cannot be rebuilt (`.env`, `*.db`, keys; `node_modules`/build output do not count), with those files named; never offered, never removed |
+| `worktree-builds` | `target/`, `node_modules/`, … in worktrees kept for unmerged, uncommitted or recently touched (last 60 min) work — source and commits stay |
+| `docker-orphans` | stopped containers (and that worktree's own compose volumes) whose working directory no longer exists — running ones are listed, never removed; refused when `DOCKER_HOST` points at a remote daemon or the Docker context is not local, and a directory under an unmounted `/Volumes`, `/mnt` or `/media` is never read as gone |
 | `docker-cache` | images no container uses and the build cache — pulled or rebuilt again on demand |
 | `docker-anon` | anonymous volumes no container uses |
 | `docker-volumes` | **named** volumes no container uses — may hold a dev database; listed, never offered as a group |
@@ -60,6 +61,8 @@ questions:
 Name what a choice costs in its description. `brew` removes old formula versions. `npm`,
 `pnpm` and `docker-cache` mean the next install or pull downloads again. `playwright-old`
 re-downloads for a project pinned to an older Playwright.
+
+`worktrees-kept` and `claude-history` are report only: show them in the table, never as an option.
 
 Named `docker-volumes` are never offered as a group. List them in text and say that each one
 is removed only when the user names it.

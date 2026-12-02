@@ -310,7 +310,7 @@ test("short disk space draws a segment and toasts once, pointing at disk-clean",
     "Disk space low: 8.0 GB free (2%) — /ck-tools:disk-clean shows what can go",
   ]);
   expect(dfCalls).toEqual([["df", "-Pk", "/p"]]);
-  expect(saved.diskAlerted).toBe("low");
+  expect(saved[`diskAlerted:${encodeURIComponent("/System/Volumes/Data")}`]).toBe("low");
   // A second session inside the period reuses the saved reading: no df, no second toast.
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/p" });
   await settled();
@@ -333,8 +333,23 @@ test("enough free space draws nothing; /disk-space checks now and reports", asyn
 
 test("a saved reading past its period is checked again", async ($, on) => {
   const disk = { freeKb: 200 * GB, totalKb: 488245288, at: NOW - 25 * HOUR };
-  const { dfCalls } = diskSession(on, 200 * GB, { disk });
+  const { dfCalls } = diskSession(on, 200 * GB, {
+    [`disk:${encodeURIComponent("/System/Volumes/Data")}`]: disk,
+    diskMounts: { "/p": "/System/Volumes/Data" },
+  });
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/p" });
   await settled();
   expect(dfCalls.length).toBe(1);
+});
+
+test("each volume keeps its own reading: a session on another disk never overwrites it", async ($, on) => {
+  const other = { freeKb: 5 * GB, totalKb: 488245288, at: NOW - HOUR };
+  const key = `disk:${encodeURIComponent("/Volumes/X")}`;
+  const { saved, dfCalls } = diskSession(on, 200 * GB, { [key]: other, diskMounts: { "/x": "/Volumes/X" } });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/p" });
+  await settled();
+  expect(dfCalls.length).toBe(1);
+  expect(saved[key]).toEqual(other);
+  expect(saved[`disk:${encodeURIComponent("/System/Volumes/Data")}`]).toBeDefined();
+  expect((saved.diskMounts as Record<string, string>)["/p"]).toBe("/System/Volumes/Data");
 });

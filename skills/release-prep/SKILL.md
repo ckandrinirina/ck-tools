@@ -312,7 +312,7 @@ Stop. Hand control back to the user.
 
 - **Never auto-commit, auto-push, or auto-run `git tag`** — print commands only.
 - **Never modify or delete an existing tag.** If `v<NEW>` already exists, switch to announcement-only mode.
-- **Never add Claude/AI references** or co-author trailers in commits, PRs, changelog entries, tag messages, or announcements.
+- **Never add Claude/AI references** or co-author trailers in any artefact — [no-ai-references.md](../../references/no-ai-references.md).
 - **Never create or modify a PR without explicit user confirmation.** Phase 8 must ask before `gh pr create` / `gh pr edit`. The fallback command is always printed.
 - **Never include a "Test plan" section** anywhere.
 - **Never reformat the version file** — preserve all formatting and key order byte-for-byte.

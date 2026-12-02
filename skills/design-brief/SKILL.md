@@ -3,7 +3,7 @@ name: design-brief
 description: Use when a project's specs, PRD, architecture notes or idea should become a design brief to paste into Claude Design (claude.ai/design) before building, so the finished design link can be handed to /ck-oneshot:shot or another builder. Works in any repo, with or without ck-code. Argument is optional spec paths or an idea in words, plus `--yes`.
 argument-hint: "[spec paths… | idea] [--yes]"
 effort: medium
-allowed-tools: Read Glob Grep Write Bash(ls *) Bash(mkdir -p docs) Bash(pbcopy*) Bash(wl-copy*) Bash(xclip*) AskUserQuestion
+allowed-tools: Read Glob Grep Write Bash(ls *) Bash(mkdir -p docs) Bash(pbcopy *) Bash(wl-copy *) Bash(xclip *) AskUserQuestion
 ---
 
 # Design Brief — From the Repo's Specs to a Claude Design Prompt
@@ -29,19 +29,20 @@ References:
 ### 1.1 Discover
 
 ```bash
-ls -d docs/design-brief.md docs/design-system 2>/dev/null
+ls -d docs/design-brief.md docs/design-system _ck-code-lite/docs/design-system _ck-code/docs/architecture/design-system 2>/dev/null
 ```
 
-`docs/design-system/` exists → a design is already linked here. Say so in one line and stop: the
+`docs/design-system/`, `_ck-code-lite/docs/design-system/` or `_ck-code/docs/architecture/design-system/` exists → a design is already linked here. Say so in one line and stop: the
 builders already use it (`/ck-code-lite:design` refreshes it).
 
 Otherwise `Glob`, in this order, and keep every match with extension md, txt, pdf, yaml, yml,
 json or html:
 
 1. `**/{prd,PRD,spec,SPEC,specs,idea,brief,requirements,product}*` and `**/*{prd,PRD,spec,SPEC}*.md`
-2. `docs/**` — includes `docs/ARCHITECTURE.md`, `docs/specs/`, `docs/architecture/`, BMAD's
-   `docs/prd.md` and `docs/stories/`
-3. `spec*/**`, `design/**`, `_bmad-output/**`, `tasks/PLAN.md`, top-level `*.md`
+2. `docs/**` and `_ck-code-lite/docs/**`, `_ck-code/docs/**` — includes `ARCHITECTURE.md`,
+   `docs/specs/`, `docs/architecture/`, BMAD's `docs/prd.md` and `docs/stories/`
+3. `spec*/**`, `design/**`, `_bmad-output/**`, `_ck-code-lite/tasks/PLAN.md`, `tasks/PLAN.md`
+   (older layout), top-level `*.md`
 
 Drop: anything under `node_modules/`, `.git/`, `vendor/`, `dist/`, `build/`, `.ck-oneshot/`,
 `docs/design-brief.md` itself, `CHANGELOG.md`, `LICENSE*`, `CONTRIBUTING.md`, and `README.md`

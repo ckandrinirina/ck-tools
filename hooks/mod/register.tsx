@@ -7,13 +7,14 @@
 //   status row         git branch and diff, model, context fill, session time: the status line
 //   session.measure    records each new weekly reading, toasts at thresholds
 //   AbovePrompt band   the status row, then the weekly use, pace and reset; other bands below
-//   disk warning       df on the session's disk once per disk_check_every (hourly while low);
+//   disk warning       df on the session's volume once per disk_check_every (hourly while low),
+//                      each volume with its own saved reading;
 //                      a segment and one toast per level when space runs short
 //   commands           /usage-pace (the full report), /usage-band (show or hide) and
 //                      /disk-space (check now), no model turn
 //
 // The readings are the ones the status line gets: Pro and Max plans only, after the first
-// response. The 5-hour window is retired: logic.ts drops it wherever a reading enters. The last
+// response. Only the windows logic.ts knows are drawn (7d, spend limit). The last
 // reading is kept in $.store, shared by every session on the machine, so a new session draws
 // the band at once, marked with its age. Pure rules live in logic.ts and status.ts.
 
@@ -35,12 +36,15 @@ import { registerUpdateCheck, startUpdateCheck } from "./update";
 import type { DiskLevel, DiskReading } from "./disk";
 import {
   diskAlert,
+  diskAlertKey,
   diskColor,
+  diskKey,
   diskLevel,
   diskReport,
   diskText,
   dueAt,
   lowGb,
+  MOUNTS_KEY,
   parseDf,
   periodMs,
 } from "./disk";
@@ -102,29 +106,38 @@ const isReading = (v: unknown): v is DiskReading =>
   (v as DiskReading).totalKb > 0 &&
   typeof (v as DiskReading).at === "number";
 
-// Free space on the session's disk: the saved reading while it is fresh, else df, at most once
-// per period across every session on the machine (hourly while space is short). df is the only
-// thing run — never du — so a check costs milliseconds.
+// Free space on the session's disk: the saved reading of that volume while it is fresh, else df,
+// at most once per period per volume across every session on the machine (hourly while space is
+// short). Readings are keyed by mount point; a (cwd → mount) hint saved from an earlier df lets
+// a new session find its volume's reading without running df. df is the only thing run — never
+// du — so a check costs milliseconds.
 async function checkDisk($: EngineInterface, force = false): Promise<void> {
   if (!diskOn) return;
   const t = await $.clock.now();
-  const mine = await read($, disk);
-  if (!force && mine && t < dueAt(mine, diskPeriod, diskLow)) return;
-  // Another session may have checked meanwhile.
-  const savedRaw = await $.store.get("disk");
-  let r = isReading(savedRaw) ? savedRaw : undefined;
+  const cwd = await $.session.cwd();
+  const mounts = ((await $.store.get(MOUNTS_KEY)) ?? {}) as Record<string, unknown>;
+  let mount = typeof mounts[cwd] === "string" ? (mounts[cwd] as string) : undefined;
+  let r: DiskReading | undefined;
+  if (mount) {
+    const savedRaw = await $.store.get(diskKey(mount));
+    r = isReading(savedRaw) ? savedRaw : undefined;
+  }
   if (force || !r || t >= dueAt(r, diskPeriod, diskLow)) {
-    const cwd = await $.session.cwd();
     const out = await $.process.run(["df", "-Pk", cwd], { cwd, timeoutMs: 3_000 });
     const parsed = out.exitCode === 0 ? parseDf(out.stdout) : undefined;
     if (parsed) {
-      r = { ...parsed, at: t };
-      await $.store.set("disk", r);
+      mount = parsed.mount;
+      r = { freeKb: parsed.freeKb, totalKb: parsed.totalKb, at: t };
+      await $.store.set(diskKey(mount), r);
+      if (mounts[cwd] !== mount) {
+        const keep = Object.entries(mounts).filter(([k]) => k !== cwd).slice(-49);
+        await $.store.set(MOUNTS_KEY, Object.fromEntries([...keep, [cwd, mount]]));
+      }
       if (alertsOn) {
-        const seen = (await $.store.get("diskAlerted")) as DiskLevel | undefined;
+        const seen = (await $.store.get(diskAlertKey(mount))) as DiskLevel | undefined;
         const a = diskAlert(diskLevel(r, diskLow), r, seen);
         if (a.toast) $.ui.toast(a.toast, { timeoutMs: 8000 });
-        if (a.next !== seen) await $.store.set("diskAlerted", a.next);
+        if (a.next !== seen) await $.store.set(diskAlertKey(mount), a.next);
       }
     }
   }

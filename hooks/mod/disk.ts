@@ -30,9 +30,12 @@ export function lowGb(value: unknown): number {
   return Number.isFinite(n) && n > 0 ? n : 20;
 }
 
-// `df -Pk <dir>`: the last line's 1024-blocks and Available columns. The Used column is left
-// alone: on APFS it counts only one volume of the container, Available is what can be written.
-export function parseDf(out: string): { freeKb: number; totalKb: number } | undefined {
+// `df -Pk <dir>`: the last line's 1024-blocks and Available columns, and the mount point after
+// them. The Used column is left alone: on APFS it counts only one volume of the container,
+// Available is what can be written.
+export function parseDf(
+  out: string,
+): { freeKb: number; totalKb: number; mount: string } | undefined {
   const lines = out.trim().split("\n").filter((l) => l.trim() !== "");
   if (lines.length < 2) return undefined;
   const cols = (lines[lines.length - 1] as string).trim().split(/\s+/);
@@ -42,8 +45,14 @@ export function parseDf(out: string): { freeKb: number; totalKb: number } | unde
   const totalKb = Number(cols[cap - 3]);
   const freeKb = Number(cols[cap - 1]);
   if (!Number.isFinite(totalKb) || !Number.isFinite(freeKb) || totalKb <= 0) return undefined;
-  return { freeKb, totalKb };
+  return { freeKb, totalKb, mount: cols.slice(cap + 1).join(" ") || "/" };
 }
+
+// Each volume has its own reading, alert memory and (cwd → mount) hint in the shared store, so a
+// session on an external disk never overwrites the reading of the system disk.
+export const diskKey = (mount: string): string => `disk:${encodeURIComponent(mount)}`;
+export const diskAlertKey = (mount: string): string => `diskAlerted:${encodeURIComponent(mount)}`;
+export const MOUNTS_KEY = "diskMounts";
 
 // Low under the GB threshold, critical under a quarter of it (at least 1 GB). GB, never a
 // percentage: 10% of a 2 TB disk is 200 GB, which is no reason to clean.

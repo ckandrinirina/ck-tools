@@ -356,20 +356,3 @@ See [native-commands.md](../../references/native-commands.md):
   Empty section = omit the heading.
 - **Never load a skill not present in the `find .claude/skills` output** — no
   inference from training data.
-
----
-
-## QUICK REFERENCE
-
-| Situation | Action |
-|---|---|
-| Invoked with `--story <path>` | Read it in Phase 0; skip re-deriving acceptance criteria. |
-| User picks "Abort" in Phase 2.5 | Leave STORY.md as-is; print its path; stop. |
-| User says Yes in Phase 2.3 | Invoke `gh-issue` skill; store issue URL for Phase 7; skip Phase 6.5. |
-| Trivial change (typo, single-line rename, comment edit) | Skip Phase 3 step 3 and Phase 4 step 3 (SOLID passes). |
-| Non-trivial change | Both SOLID passes mandatory — design writes `## SOLID Design`; review surfaces ISSUE items for the refactor pass. |
-| No test infrastructure | Phase 4 logs "no tests detected"; QA falls back to weak-code grep. |
-| `qa-validator` agent not registered | Run the Phase 5 inline fallback. |
-| User picks "Request changes" in Phase 6 | Re-enter Phase 3 with the change list; loop through 4–6. |
-| User picks "Approve — mark DONE" in Phase 6 | Phase 6.5 asks one yes/no for optional GitHub Issue; default No. |
-| 3rd QA iteration still fails | Defer remaining issues; proceed to Phase 6. |

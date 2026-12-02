@@ -14,7 +14,7 @@ issues, upgrading dependencies, preparing releases, and committing changes.
 | [`deliver`](./skills/deliver/SKILL.md) | Commit staged or unstaged changes with a conventional-commit message and optionally open a pull request. Project-agnostic — no story or epic format required. |
 | [`dependency-upgrade`](./skills/dependency-upgrade/SKILL.md) | Phased, snapshot-tracked dependency upgrade. Each cycle is a self-contained dated folder so the same repo can run an upgrade every quarter or year with a permanent audit trail. Re-callable to resume an in-progress cycle. |
 | [`design-brief`](./skills/design-brief/SKILL.md) | Turn the specs already in a repo — PRD, spec, idea, architecture notes, BMAD or ck-code docs — into one design brief to paste into [Claude Design](https://claude.ai/design). Confirms what it understood in a single question round, writes `docs/design-brief.md`, copies it to the clipboard, then prints the `/ck-oneshot:shot` command that builds from the finished design link. Writes nothing else. |
-| [`disk-clean`](./skills/disk-clean/SKILL.md) | Free the disk dev work quietly fills. Scans your repos and machine for finished git worktrees, build output in kept worktrees, Docker containers of removed checkouts, unused images and build cache, anonymous volumes, the Colima VM disk, test logs, outdated Playwright browsers and npm/npx, pnpm, Homebrew, pip and uv caches. Shows sizes, then frees only what you pick. Unmerged or in-use work, named Docker volumes and transcripts are never deleted. |
+| [`disk-clean`](./skills/disk-clean/SKILL.md) | Free the disk dev work quietly fills. Scans your repos and machine for finished git worktrees, build output in kept worktrees, Docker containers of removed checkouts, unused images and build cache, anonymous volumes, the Colima VM disk, test logs, outdated Playwright browsers and npm/npx, pnpm, Homebrew, pip and uv caches. Shows sizes, then frees only what you pick. Unmerged, fresh (no commit of their own yet), recently touched or in-use work, named Docker volumes and transcripts are never deleted; Docker orphans are only judged on this machine's own Docker. |
 | [`gh-issue`](./skills/gh-issue/SKILL.md) | Create a single GitHub Issue from free-text intent or a story file, with optional assignment to a GitHub Project. Mirrors `gh issue create` flag style. |
 | [`report`](./skills/report/SKILL.md) | Report a bug in ck-tools itself as a GitHub issue on this repo. Home paths, project names, emails and tokens are scrubbed, an existing report is found first, and nothing is filed without your yes. A `PostToolUse` hook spots a crash in ck-tools' own scripts and hands it over automatically. |
 | [`implement`](./skills/implement/SKILL.md) | On-the-go story implementation for any project. Writes a dated STORY.md, asks for story approval, optionally links a GitHub Issue (with project assignment), applies SOLID design and review (skipped only for trivial changes), implements the change, runs tests and lint, then asks for final approval before marking done. Project-agnostic (Go, Node, Python, Rust, Java, etc.). |
@@ -94,7 +94,7 @@ limit above the prompt, on one line when the terminal is wide enough and on two 
 commits ahead `↑` and behind `↓` its upstream, untracked files `?`; the model; how full the
 context window is (green under 50%, amber under 80%, red after); how long the session has run.
 Git is read at the end of every turn and once a minute, never more than every 5 seconds. It
-replaces a `ccstatusline`-style status line, so you can drop that from your `statusLine` command.
+is the status line itself: a separate status-line script in your `statusLine` setting is no longer needed.
 
 In Claude Desktop (and the editor and mobile apps), which set text in a proportional font, the
 bars are drawn as rounded progress pills, the separators as dots and the percentages in
@@ -133,7 +133,7 @@ across every session on the machine.
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or `CK_UPDATE_CHECK=off`. ck-code and ck-code-lite
   check themselves the same way.
 - **Disk space**: once a day by default (`disk_check_every`: `hour`, `day`, `week` or `month`,
-  shared by every session on the machine), the mod reads free space on the session's disk with
+  shared by every session on the machine, kept per volume), the mod reads free space on the session's disk with
   `df` — never `du`, so it costs milliseconds. Under 20 GB free (`disk_alert_free_gb`) the band
   gets an amber `⛁ 8.2 GB free · /ck-tools:disk-clean` segment, red under a quarter of that, with
   one toast per step down; while space is short it is checked hourly, so the warning clears soon

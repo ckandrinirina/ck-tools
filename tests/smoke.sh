@@ -43,18 +43,34 @@ case "$1" in
     [ -n "$wd" ] || exit 0
     awk -F'|' -v wd="$wd" -v run="$run" '$2 == wd && (run == "" || $3 == "running") { print $1 }' "$STUB/containers" 2>/dev/null ;;
   rm) shift; for a in "$@"; do case "$a" in -*) ;; *) echo "$a" ;; esac; done ;;
+  volume)
+    case "$2" in
+      ls) cat "$STUB/volumes" 2>/dev/null ;;
+      rm) grep -qx -- "$3" "$STUB/volfail" 2>/dev/null && exit 1 ;;
+    esac ;;
+  context) [ "$2" = show ] && cat "$STUB/context" 2>/dev/null ;;
 esac
 exit 0
 EOF
 chmod +x "$STUB/bin/docker"
 export STUB
-DISK() { PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" "$@"; }
+mkdir -p "$WORK/home"
+DISK() { env -u DOCKER_HOST HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" "$@"; }
 
 # ---- ck-disk: worktrees ------------------------------------------------------------------
 echo "=== ck-disk worktrees ==="
-R="$WORK/roots/repo"; mkdir -p "$R" && cd "$R" && git init -q -b main . && echo a >a && gitq add a && gitq commit -qm init
-for w in "done" dirty broken busy; do gitq worktree add -q "$WORK/roots/wt-$w" -b "$w"; done
+R="$WORK/roots/repo"; mkdir -p "$R" && cd "$R" && git init -q -b main . && echo a >a && printf 'node_modules/\n.env\n' >.gitignore && gitq add a .gitignore && gitq commit -qm init
+# a finished worktree: its branch has a commit of its own, and that commit landed in main
+mkdone() { gitq worktree add -q "$WORK/roots/wt-$1" -b "$1" && echo "$1" >"$WORK/roots/wt-$1/$1.txt" && gitq -C "$WORK/roots/wt-$1" add "$1.txt" && gitq -C "$WORK/roots/wt-$1" commit -qm "$1" && gitq -C "$R" merge -q --ff-only "$1"; }
+mkdone done; mkdone busy
+# fast-forwarded onto main without a commit of its own: not finished work
+gitq -C "$R" branch -q ffonly "$(git -C "$R" rev-parse HEAD~1)" && gitq -C "$R" worktree add -q "$WORK/roots/wt-ffonly" ffonly && gitq -C "$WORK/roots/wt-ffonly" merge -q --ff-only main
+# finished, but holding a non-rebuildable ignored file; its node_modules alone would not block
+mkdone precious; echo SECRET >"$WORK/roots/wt-precious/.env"; mkdir -p "$WORK/roots/wt-precious/node_modules"; echo x >"$WORK/roots/wt-precious/node_modules/f"
+for w in dirty broken fresh; do gitq worktree add -q "$WORK/roots/wt-$w" -b "$w"; done
 echo x >"$WORK/roots/wt-dirty/new"
+# a fresh worktree: clean, on the main branch's own commit, with an ignored file nobody committed
+echo SECRET >"$WORK/roots/wt-fresh/.env"
 # a worktree whose index is garbage: `git status` fails there, so nothing can prove it clean
 printf 'garbage' >"$(git -C "$WORK/roots/wt-broken" rev-parse --absolute-git-dir)/index"
 touch "$STUB/up"
@@ -64,6 +80,12 @@ out="$(DISK clean worktrees --root "$WORK/roots" 2>&1)"
 has "clean worktrees: only the finished, idle one goes" "removed 1 finished worktree(s)" "$out"
 [ ! -d "$WORK/roots/wt-done" ] && ok "clean worktrees: the finished worktree is removed" || bad "clean worktrees: the finished worktree is removed"
 eq  "clean worktrees: its merged branch is deleted" "" "$(git branch --list "done")"
+[ -d "$WORK/roots/wt-ffonly" ] && ok "clean worktrees: a fast-forwarded branch with no commit of its own is kept" || bad "clean worktrees: a fast-forwarded branch with no commit of its own is kept"
+[ -f "$WORK/roots/wt-precious/.env" ] && ok "clean worktrees: a done worktree holding an ignored .env is kept" || bad "clean worktrees: a done worktree holding an ignored .env is kept"
+has "scan: names the ignored files that block removal" "holds ignored files: .env" "$(DISK scan --root "$WORK/roots" 2>&1)"
+[ -d "$WORK/roots/wt-fresh" ] && ok "clean worktrees: a fresh worktree (no commit of its own) is kept" || bad "clean worktrees: a fresh worktree (no commit of its own) is kept"
+[ -f "$WORK/roots/wt-fresh/.env" ] && ok "clean worktrees: the fresh worktree's ignored file survives" || bad "clean worktrees: the fresh worktree's ignored file survives"
+has "scan: the fresh worktree's ignored files are named" "no commits of its own yet (ignored files: .env)" "$(DISK scan --root "$WORK/roots" 2>&1)"
 [ -d "$WORK/roots/wt-dirty" ] && ok "clean worktrees: uncommitted work is kept" || bad "clean worktrees: uncommitted work is kept"
 [ -d "$WORK/roots/wt-broken" ] && ok "clean worktrees: a failing git status is never read as clean" || bad "clean worktrees: a failing git status is never read as clean"
 [ -d "$WORK/roots/wt-busy" ] && ok "clean worktrees: a worktree with a running container is kept" || bad "clean worktrees: a worktree with a running container is kept"
@@ -71,9 +93,24 @@ has "clean worktrees: names the worktree kept for its running container" "kept 1
 has "clean worktrees: a stopped container of the removed worktree goes" "rm -v c-done" "$(cat "$STUB/calls")"
 lacks "clean worktrees: never force-removes a container" "rm -f" "$(cat "$STUB/calls")"
 rm -f "$STUB/up"; : >"$STUB/calls"
-gitq -C "$R" worktree add -q "$WORK/roots/wt-done2" -b done2
+mkdone done2
 out="$(DISK clean worktrees --root "$WORK/roots" 2>&1)"
 has "clean worktrees: without Docker nothing is running, both finished ones go" "removed 2 finished worktree(s)" "$out"
+[ -d "$WORK/roots/wt-fresh" ] && ok "clean worktrees: the fresh one is still kept" || bad "clean worktrees: the fresh one is still kept"
+
+# worktree-builds: build output of a kept worktree goes, unless a file changed in the last hour
+mkdir -p "$WORK/roots/wt-dirty/node_modules/x" && echo y >"$WORK/roots/wt-dirty/node_modules/x/f"
+out="$(DISK clean worktree-builds --root "$WORK/roots" 2>&1)"
+[ -d "$WORK/roots/wt-dirty/node_modules" ] && ok "worktree-builds: a worktree touched within the hour is skipped" || bad "worktree-builds: a worktree touched within the hour is skipped"
+find "$WORK/roots/wt-dirty" -name .git -prune -o -type f -exec touch -t 202001010000 {} +
+out="$(DISK clean worktree-builds --root "$WORK/roots" 2>&1)"
+[ ! -d "$WORK/roots/wt-dirty/node_modules" ] && ok "worktree-builds: a long-idle kept worktree loses its build output" || bad "worktree-builds: a long-idle kept worktree loses its build output" "$out"
+
+# a linked worktree has no .git directory: the pentest exclusion line must still land
+gitq -C "$R" worktree add -q "$WORK/roots/wt-pt" -b pt
+( cd "$WORK/roots/wt-pt" && eval "$(sed -n '/^EXC=\$(git rev-parse/,/^grep -qxF .*"exclude write failed"/p' "$ROOT/skills/pentest/SKILL.md")" ) >"$WORK/pt.out" 2>&1
+has "pentest 0.1: the exclusion is written in a linked worktree" ".ck-pentest/" "$(cat "$(git -C "$WORK/roots/wt-pt" rev-parse --git-path info/exclude)")"
+lacks "pentest 0.1: no write failure reported" "exclude write failed" "$(cat "$WORK/pt.out")"
 
 # ---- ck-disk: docker-orphans --------------------------------------------------------------
 echo "=== ck-disk docker-orphans ==="
@@ -84,10 +121,42 @@ has "docker-orphans: removes the stopped orphan" "removed 1 container(s)" "$out"
 has "docker-orphans: names the running one it kept" "kept 1 running" "$out"
 lacks "docker-orphans: never removes a running container" "o-running" "$(grep '^rm' "$STUB/calls")"
 lacks "docker-orphans: never force-removes" "rm -f" "$(cat "$STUB/calls")"
+# a remote or non-local Docker never proves a path gone
+: >"$STUB/calls"
+out="$(env DOCKER_HOST=ssh://far PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" clean docker-orphans 2>&1)"
+has "docker-orphans: refused when DOCKER_HOST is remote" "refused: DOCKER_HOST is set to a remote daemon" "$out"
+lacks "docker-orphans: DOCKER_HOST set, nothing removed" "rm -v" "$(cat "$STUB/calls")"
+echo remote >"$STUB/context"; : >"$STUB/calls"
+has "docker-orphans: refused for a non-local context" "refused: docker context remote is not local" "$(DISK clean docker-orphans 2>&1)"
+rm -f "$STUB/context"
+# a working dir under an unmounted /Volumes disk is not "gone"
+printf '%s\n' "o-vol${US}exited${US}/Volumes/ck-no-such-disk-$$/proj${US}v${US}v-1" >"$STUB/orphans"; : >"$STUB/calls"
+out="$(DISK clean docker-orphans 2>&1)"
+has "docker-orphans: a missing /Volumes mount is skipped" "removed 0 container(s)" "$out"
+lacks "docker-orphans: nothing under the missing mount is removed" "rm -v" "$(cat "$STUB/calls")"
+# failures are counted, not silent
+a64="$(printf 'a%.0s' $(seq 1 64))"; b64="$(printf 'b%.0s' $(seq 1 64))"
+printf '%s\n' "$a64$US" "$b64$US" >"$STUB/volumes"; printf '%s\n' "$b64" >"$STUB/volfail"
+out="$(DISK clean docker-anon 2>&1)"
+has "docker-anon: counts only the removal that worked" "removed 1 anonymous volume(s), 1 failed" "$out"
+rm -f "$STUB/volumes" "$STUB/volfail"
 rm -f "$STUB/up"
 has "docker-orphans: no daemon, skipped" "Docker is not running, skipped" "$(DISK clean docker-orphans 2>&1)"
 has "ck-disk: an unknown key is skipped, not fatal" "unknown key, skipped" "$(DISK clean bogus 2>&1)"
 DISK frobnicate >/dev/null 2>&1; eq "ck-disk: an unknown command exits 2" 2 "$?"
+out="$(env -u HOME PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" clean bogus 2>&1)"
+lacks "ck-disk: HOME unset does not crash under set -u" "unbound variable" "$out"
+# a malformed plugin install list is unknown, never a traceback
+H="$WORK/home"; mkdir -p "$H/.claude/plugins/cache/m/p/1.0.0"; echo '{not json' >"$H/.claude/plugins/installed_plugins.json"
+touch -t 202001010000 "$H/.claude/plugins/cache/m/p/1.0.0"
+out="$(env HOME="$H" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" scan --root "$WORK/roots" 2>&1)"
+lacks "plugin-cache: a malformed installed_plugins.json is no traceback" "Traceback" "$out"
+lacks "plugin-cache: and nothing is offered for removal" "plugin-cache" "$out"
+# paths with spaces are sized, not split
+Q="$WORK/qtmp"; mkdir -p "$Q"; head -c 20000 /dev/zero >"$Q/ck-1.log with space"; touch -t 202001010000 "$Q/ck-1.log with space"
+out="$(env TMPDIR="$Q" HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" scan --root "$WORK/roots" 2>&1)"
+has "qa-logs: a log with a space in its name is sized" "qa-logs" "$out"
+lacks "qa-logs: its size is not 0" "qa-logs            0 KB" "$out"
 
 # ---- ck-tools-report hook ---------------------------------------------------------------
 echo "=== report hook ==="
@@ -113,6 +182,18 @@ fev "$F/x.md" | "$ROOT/scripts/format.sh"; eq "format: always exits 0" 0 "$?"
 eq  "format: no prettier config, the file is left alone" "a  =  1" "$(cat x.md)"
 fev "$WORK/missing.md" | "$ROOT/scripts/format.sh"; eq "format: a missing file is a no-op" 0 "$?"
 printf 'not json' | "$ROOT/scripts/format.sh"; eq "format: a garbled event is a no-op" 0 "$?"
+# rustfmt takes the crate's edition; the plugin layout folders are never formatted
+FB="$WORK/fbin"; mkdir -p "$FB" "$F/crate/src" "$F/_ck-code/x"
+printf '#!/bin/sh\necho "$*" >>"%s/rust.calls"\n' "$WORK" >"$FB/rustfmt"; printf '#!/bin/sh\necho "$*" >>"%s/go.calls"\n' "$WORK" >"$FB/gofmt"; chmod +x "$FB/rustfmt" "$FB/gofmt"
+printf '[package]\nedition = "2021"\n' >"$F/crate/Cargo.toml"; echo 'fn main(){}' >"$F/crate/src/main.rs"
+fev "$F/crate/src/main.rs" | PATH="$FB:$PATH" "$ROOT/scripts/format.sh"
+has "format: rustfmt gets the edition of the nearest Cargo.toml" "--edition 2021" "$(cat "$WORK/rust.calls" 2>/dev/null)"
+lacks "format: and never the forced 2024" "2024" "$(cat "$WORK/rust.calls" 2>/dev/null)"
+echo 'package x' >"$F/_ck-code/x/a.go"; echo 'package x' >"$F/ok.go"
+fev "$F/_ck-code/x/a.go" | PATH="$FB:$PATH" "$ROOT/scripts/format.sh"
+eq  "format: a file under _ck-code/ is left alone" "" "$(cat "$WORK/go.calls" 2>/dev/null)"
+fev "$F/ok.go" | PATH="$FB:$PATH" "$ROOT/scripts/format.sh"
+has "format: an ordinary go file is still formatted" "ok.go" "$(cat "$WORK/go.calls" 2>/dev/null)"
 
 echo
 echo "smoke: $PASS passed, $FAIL failed"

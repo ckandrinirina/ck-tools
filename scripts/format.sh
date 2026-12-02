@@ -23,7 +23,37 @@ case "$file" in
   /*) case "$file" in "$PWD"/*) ;; *) exit 0 ;; esac ;;
 esac
 
+# Plugin-layout folders (ck-code's _ck-code/, ck-code-lite's _ck-code-lite/) hold generated and
+# hand-kept docs: no formatter ever touches them.
+case "$file" in
+  _ck-code/*|_ck-code-lite/*|*/_ck-code/*|*/_ck-code-lite/*) exit 0 ;;
+esac
+
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# The Rust edition the project asked for: the nearest rustfmt.toml/.rustfmt.toml `edition`, else
+# the nearest Cargo.toml `edition = "…"` (a member inheriting the workspace's keeps looking up).
+# Prints nothing when none is declared.
+rust_edition() {
+  local dir e
+  case "$file" in
+    /*) dir=$(dirname "$file") ;;
+    *)  dir=$PWD/$(dirname "$file") ;;
+  esac
+  while :; do
+    for e in rustfmt.toml .rustfmt.toml; do
+      [ -f "$dir/$e" ] || continue
+      e=$(sed -n 's/^[[:space:]]*edition[[:space:]]*=[[:space:]]*"\([0-9]*\)".*/\1/p' "$dir/$e" | head -1)
+      [ -n "$e" ] && { echo "$e"; return; }
+    done
+    if [ -f "$dir/Cargo.toml" ]; then
+      e=$(sed -n 's/^[[:space:]]*edition[[:space:]]*=[[:space:]]*"\([0-9]*\)".*/\1/p' "$dir/Cargo.toml" | head -1)
+      [ -n "$e" ] && { echo "$e"; return; }
+    fi
+    [ "$dir" = "$PWD" ] || [ "$dir" = "/" ] && break
+    dir=$(dirname "$dir")
+  done
+}
 
 # Prettier runs ONLY when the project opts into it (a config is present). Otherwise
 # skip — never impose prettier's defaults on a repo that didn't ask, and never reflow
@@ -96,12 +126,18 @@ case "$file" in
       elif have npx; then npx --no-install prettier --write "$file" >/dev/null 2>&1; fi
     fi ;;
   *.rs)
-    # Bare rustfmt assumes edition 2015 and chokes on modern syntax; try newest first.
-    # Language-standard formatter — always runs, no opt-in config to gate on.
+    # Bare rustfmt assumes edition 2015 and chokes on modern syntax, and a wrong edition
+    # reformats differently — use the project's own edition; only when it declares none,
+    # probe newest first. Language-standard formatter — always runs, no opt-in config.
     if have rustfmt; then
-      rustfmt --edition 2024 "$file" >/dev/null 2>&1 \
-        || rustfmt --edition 2021 "$file" >/dev/null 2>&1 \
-        || rustfmt "$file" >/dev/null 2>&1
+      ed=$(rust_edition)
+      if [ -n "$ed" ]; then
+        rustfmt --edition "$ed" "$file" >/dev/null 2>&1
+      else
+        rustfmt --edition 2024 "$file" >/dev/null 2>&1 \
+          || rustfmt --edition 2021 "$file" >/dev/null 2>&1 \
+          || rustfmt "$file" >/dev/null 2>&1
+      fi
     fi ;;
   *.py)
     if python_opted_in; then

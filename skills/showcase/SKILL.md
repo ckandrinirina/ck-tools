@@ -68,16 +68,16 @@ Follow `references/analysis.md`. Goal: produce one **Product Profile** object.
 ### 1.1 Detect ck-code architecture docs
 
 ```bash
-command -v ck-index >/dev/null && ck-index >/dev/null 2>&1   # ck-code v7: regenerate the gitignored view
-ls docs/architecture/ tasks/EPICS_INDEX.md tasks/FEATURE_INDEX.md 2>/dev/null
+command -v ck-index >/dev/null && ck-index >/dev/null 2>&1   # ck-code: regenerate the gitignored view
+ls _ck-code/docs/architecture/ _ck-code/tasks/EPICS_INDEX.md docs/architecture/ tasks/EPICS_INDEX.md 2>/dev/null
 ```
 
-- **Present** → check recency with `git log -1 --format=%cr -- docs/architecture/`.
-  Read the canonical docs in this order: `docs/architecture/README.md`,
-  `tech-stack.md`, `_shared.md`, each `features/<slug>/index.md`, and
-  `tasks/EPICS_INDEX.md` (ck-code v7 — one row per epic: name, status, one-line
-  description), else the pre-v7 `tasks/FEATURE_INDEX.md`, else no status. These are the
-  primary source of truth for features and platforms.
+- **Present** → `_ck-code/docs/architecture/` first (ck-code layout v8), the legacy
+  `docs/architecture/` second. Check recency with `git log -1 --format=%cr -- <that folder>`.
+  Read the canonical docs in this order: `README.md`, `tech-stack.md`, `_shared.md`, each
+  `features/<slug>/index.md`, and `_ck-code/tasks/EPICS_INDEX.md` (else the legacy
+  `tasks/EPICS_INDEX.md`; one row per epic: name, status, one-line description), else no
+  status. These are the primary source of truth for features and platforms.
 - **Absent or stale (>90 days, no recent commits)** → go to 1.2.
 
 ### 1.2 Fallback — available docs & manifests
