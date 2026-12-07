@@ -1,8 +1,8 @@
 ---
 name: disk-clean
-description: Use when the disk is full or filling up, when dev work seems to leave space behind — finished git worktrees, Docker containers, volumes or images from test runs, a Colima VM disk that only grows, test logs, npm/npx, pnpm, Homebrew, pip or Playwright caches — or when the user asks what is using disk space and what can safely be freed. Argument is optional `--root <dir>` (repeatable) for where repositories live.
+description: Use when the disk is full or filling up, when dev work seems to leave space behind — finished git worktrees, Docker containers, volumes or images from test runs, a Colima VM disk that only grows, test logs, npm/npx, pnpm, Homebrew, pip or Playwright caches, Claude Code tasks, temp folders and old CLI builds — or when the user asks what is using disk space and what can safely be freed. Argument is optional `--root <dir>` (repeatable) for where repositories live.
 argument-hint: "[--root <dir>]…"
-allowed-tools: Bash(ck-disk *) Bash(df *)
+allowed-tools: Bash(ck-disk *) Bash(df *) mcp__ccd_session_mgmt__list_sessions
 effort: medium
 ---
 
@@ -45,7 +45,24 @@ The keys it can print:
 | `qa-logs` | `ck-qa` / `ck-lite-qa` logs and run records older than a day |
 | `replicate-cache`, `playwright-old`, `plugin-cache` | ck-replicate browser profiles, outdated Playwright browsers, plugin versions no install uses |
 | `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv` | package-manager caches, through each tool's own clean command (npm also drops `~/.npm/_npx`) |
-| `claude-history` | report only — Claude Code transcripts, never deleted by this skill |
+| `claude-history` | report only — the total of every Claude Code task (transcript) |
+| `claude-orphans` | tasks whose project folder no longer exists (a removed worktree or checkout) |
+| `claude-old` | tasks idle for more than `CK_DISK_CLAUDE_DAYS` (default 30) days |
+| `claude-temp` | Claude Code's per-task temp folders (`/tmp/claude-<uid>`: scratchpads, task output) idle for a day |
+| `claude-side` | `~/.claude` shell snapshots, file-history, session-env, todos, debug and paste-cache entries idle for 7 days |
+| `claude-versions` | CLI builds in `~/.local/share/claude/versions` that no `claude` command resolves to, except the newest |
+
+A task (session) that is running, is this one, or was active within the hour is `live` in
+`ck-disk`'s code and never removed; a project's `memory/` folder is never touched.
+
+### 1.1 Tasks, one by one
+
+When the user wants to see their tasks, or the scan shows `claude-old` or `claude-orphans`, run
+`ck-disk sessions`: every task with its state (`live`, `orphan`, `old`, `keep`), last use,
+size, id, folder and first prompt, newest first. Show it as a table, grouped by folder.
+
+In the desktop app, when `mcp__ccd_session_mgmt__list_sessions` is available, list the sidebar
+sessions too, with their state and last activity, so the user sees every task in one place.
 
 ## PHASE 2: CHOOSE
 
@@ -53,16 +70,25 @@ Ask with **one `AskUserQuestion` call** (`multiSelect: true`), with only the row
 printed. Each option's label is the key and its size. Group the options into at most four
 questions:
 
-1. **Worktrees**: `worktrees`, `worktree-builds`
+1. **Worktrees and tasks**: `worktrees`, `worktree-builds`, `claude-orphans`, `claude-old`
 2. **Docker**: `docker-orphans`, `docker-cache`, `docker-anon`, `vm-trim`
-3. **Caches**: `qa-logs`, `playwright-old`, `replicate-cache`, `plugin-cache`
+3. **Caches and leftovers**: the largest four of `qa-logs`, `claude-temp`, `claude-side`,
+   `claude-versions`, `plugin-cache`, `playwright-old`, `replicate-cache`
 4. **Package managers**: the largest four of `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv`
+
+A row left out of its question can still be named in "Other", and so can task ids from
+`ck-disk sessions` (a full id or a unique 8-character prefix).
 
 Name what a choice costs in its description. `brew` removes old formula versions. `npm`,
 `pnpm` and `docker-cache` mean the next install or pull downloads again. `playwright-old`
-re-downloads for a project pinned to an older Playwright.
+re-downloads for a project pinned to an older Playwright. `claude-orphans`, `claude-old` and a
+named task delete the conversation for good: it can no longer be resumed.
 
 `worktrees-kept` and `claude-history` are report only: show them in the table, never as an option.
+
+Desktop sidebar sessions are never deleted here. Archiving one is offered only for a session
+the user names, through `mcp__ccd_session_mgmt__archive_session`; deleting one is left to
+the user in the app.
 
 Named `docker-volumes` are never offered as a group. List them in text and say that each one
 is removed only when the user names it.
@@ -72,10 +98,12 @@ is removed only when the user names it.
 ```bash
 ck-disk clean worktrees docker-cache npm
 ck-disk clean --volume old-project_pgdata
+ck-disk clean --session 8c93f173
 df -h /
 ```
 
-Only the selected keys, plus `--volume <name>` for each named volume the user typed. Then
+Only the selected keys, plus `--volume <name>` for each named volume and `--session <id>` for
+each task the user typed. Then
 report what `ck-disk` printed and the free space before and after.
 
 ## PHASE 4: PREVENT
@@ -89,8 +117,8 @@ Close with the settings that stop the regrowth, and include only the ones that a
 - **Colima**: the VM disk grows to its `disk:` size in `~/.colima/default/colima.yaml` and
   never shrinks by itself. Suggest running `/ck-tools:disk-clean` with `vm-trim` after big
   Docker cleanups, or a smaller `disk:` on the next `colima delete`.
-- **Claude Code transcripts**: `cleanupPeriodDays` in `~/.claude/settings.json` (default 30)
-  bounds `~/.claude/projects`.
+- **Claude Code tasks**: `cleanupPeriodDays` in `~/.claude/settings.json` (default 30) makes
+  Claude Code prune old transcripts itself; `CK_DISK_CLAUDE_DAYS` sets what `claude-old` offers.
 - **pnpm**: a store for each major (`v10/`, `v11/`) stays after the project moves on. `pnpm
   store prune` only prunes the running major.
 
@@ -99,6 +127,7 @@ Close with the settings that stop the regrowth, and include only the ones that a
 - **Never delete anything the user did not select** in Phase 2 — one selection, one `ck-disk clean` call, nothing added afterwards.
 - **Never run `docker system prune`, `docker volume prune` or `docker compose down -v` yourself** — they reach named volumes that hold dev databases; Docker goes through `ck-disk` keys only.
 - **Never remove a named Docker volume the user did not name** — `docker-volumes` is never a group option.
-- **Never delete `~/.claude/projects`** or anything under it — transcripts and memory live there; point at `cleanupPeriodDays` instead.
+- **Never delete anything under `~/.claude` with `rm`** — tasks go only through `claude-orphans`, `claude-old` or `--session <id>`, which keep `memory/` and every live task.
+- **Never delete or archive a desktop sidebar session the user did not name** — archive through the app's own tool, never delete.
 - **Never delete a main checkout's build output, an unmerged branch, or a worktree with uncommitted changes or a live lock** — `ck-disk` refuses them; never work around it with `rm`.
 - **Never use `sudo` on the host** — `vm-trim` runs `fstrim` inside the Colima VM only.

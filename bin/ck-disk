@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # ck-disk — find and free the disk that dev work quietly fills: finished worktrees, Docker
-# leftovers, test logs and package-manager caches.
+# leftovers, test logs, package-manager caches and what Claude Code leaves behind.
 #
 # Usage:
 #   ck-disk scan [--root <dir>]…     one row per category that holds anything:
 #                                    <key> <size> <items> — <what>; then its detail lines
-#   ck-disk clean <key>… [--root <dir>]…
+#   ck-disk clean <key>… [--root <dir>]… [--volume <name>]… [--session <id>]…
 #                                    frees exactly the named categories, one line each
+#   ck-disk sessions                 every Claude Code task (transcript): state, last use,
+#                                    size, id, folder, first prompt — newest first
 #
 # Roots are where git repositories are looked for (depth ≤ 3); default: CK_DISK_ROOTS
 # (colon-separated), else ~/Dev ~/dev ~/Projects ~/projects ~/code ~/src ~/work, plus the
@@ -15,7 +17,8 @@
 # git status fails, or one locked by a live process is reported and never touched; a fresh
 # worktree (its branch has no commit of its own yet) is kept; a running container is never
 # removed; named Docker volumes are only removed by name (--volume); the main checkout's build
-# output is never touched.
+# output is never touched. A Claude Code task that runs or was active within the hour, and any
+# project's memory/ folder, is never touched.
 # bash 3.2 compatible.
 
 set -uo pipefail
@@ -275,6 +278,174 @@ qa_files() {  # ck-qa / ck-lite-qa logs and run-record files older than a day
   find "$TMPD/ck-qa-run" "$TMPD/ck-lite-qa-run" -mindepth 2 -maxdepth 3 -type f -mmin +1440 2>/dev/null
 }
 
+# ---- Claude Code tasks and leftovers -------------------------------------------------------
+# A task (session) is ~/.claude/projects/<project>/<id>.jsonl plus its <id>/ folder and <id>.*
+# side files. live = its process runs (~/.claude/sessions/<pid>.json), it is this session, or a
+# file of it changed in the last hour — never removed. orphan = the folder it ran in is gone
+# (an unmounted /Volumes, /mnt or /media disk is not "gone"). old = idle past
+# CK_DISK_CLAUDE_DAYS (default 30). A project's memory/ folder is never touched.
+claude_py() {  # list | sum <state> | live | delete orphan|old|id:<id>
+  has python3 || return 0
+  python3 -I - "$@" 2>/dev/null <<'PY'
+import json, os, re, sys, time, shutil
+mode = sys.argv[1]; arg = sys.argv[2] if len(sys.argv) > 2 else ""
+home = os.environ.get("HOME", "/"); root = os.path.join(home, ".claude", "projects")
+try: days = float(os.environ.get("CK_DISK_CLAUDE_DAYS") or 30)
+except ValueError: days = 30.0
+now = time.time(); US = "\037"
+
+def live_ids():
+    ids = set(x for x in (os.environ.get("CLAUDE_CODE_SESSION_ID"), os.environ.get("CLAUDE_SESSION_ID")) if x)
+    sd = os.path.join(home, ".claude", "sessions")
+    for f in (os.listdir(sd) if os.path.isdir(sd) else []):
+        if not f.endswith(".json"): continue
+        try:
+            d = json.load(open(os.path.join(sd, f))); pid = int(d.get("pid")); sid = d.get("sessionId")
+            os.kill(pid, 0)
+        except PermissionError: pass          # alive, owned by someone else
+        except Exception: continue
+        if sid: ids.add(sid)
+    return ids
+
+def walk(p):  # (kb, newest mtime) without following symlinks
+    try: st = os.lstat(p)
+    except OSError: return 0, 0
+    kb, new = st.st_blocks // 2, st.st_mtime
+    if os.path.isdir(p) and not os.path.islink(p):
+        for dp, dn, fn in os.walk(p):
+            for n in fn + dn:
+                try: s = os.lstat(os.path.join(dp, n))
+                except OSError: continue
+                kb += s.st_blocks // 2; new = max(new, s.st_mtime)
+    return kb, new
+
+def peek(path):  # first cwd, first typed prompt
+    cwd = prompt = ""
+    try:
+        with open(path, errors="replace") as fh:
+            for i, line in enumerate(fh):
+                if i > 400 or (cwd and prompt): break
+                try: o = json.loads(line)
+                except ValueError: continue
+                if not isinstance(o, dict): continue
+                if not cwd and isinstance(o.get("cwd"), str): cwd = o["cwd"]
+                if not prompt and o.get("type") == "user":
+                    c = (o.get("message") or {}).get("content")
+                    texts = [c] if isinstance(c, str) else [x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text"] if isinstance(c, list) else []
+                    for t in texts:
+                        m = re.search(r"<command-name>(.*?)</command-name>", t, re.S)
+                        if m:
+                            a = re.search(r"<command-args>(.*?)</command-args>", t, re.S)
+                            t = m.group(1) + " " + (a.group(1) if a else "")
+                        t = " ".join(t.split())
+                        if t and not t.startswith(("<", "Base directory for this skill", "Caveat:")): prompt = t[:70]; break
+    except OSError: pass
+    return cwd, prompt
+
+def gone(cwd):
+    if not cwd or not os.path.isabs(cwd) or os.path.lexists(cwd): return False
+    p = cwd.split("/")
+    if len(p) > 2 and p[1] in ("Volumes", "mnt", "media") and not os.path.isdir("/" + p[1] + "/" + p[2]): return False
+    return True
+
+def sessions():
+    live = live_ids(); out = []
+    for pd in (sorted(os.listdir(root)) if os.path.isdir(root) else []):
+        pp = os.path.join(root, pd)
+        if os.path.islink(pp) or not os.path.isdir(pp): continue
+        names = os.listdir(pp)
+        for n in names:
+            if not n.endswith(".jsonl") or n.startswith("."): continue
+            sid = n[:-6]
+            paths = [os.path.join(pp, x) for x in names if x != "memory" and (x == sid or x.startswith(sid + "."))]
+            kb = new = 0
+            for p in paths:
+                k, m = walk(p); kb += k; new = max(new, m)
+            cwd, prompt = peek(os.path.join(pp, n))
+            if sid in live or now - new < 3600: st = "live"
+            elif gone(cwd): st = "orphan"
+            elif now - new > days * 86400: st = "old"
+            else: st = "keep"
+            out.append(dict(sid=sid, st=st, kb=kb, new=new, cwd=cwd or pd, prompt=prompt, paths=paths, pp=pp))
+    out.sort(key=lambda s: -s["new"])
+    return out
+
+def rm(p):
+    try:
+        if os.path.isdir(p) and not os.path.islink(p): shutil.rmtree(p)
+        else: os.unlink(p)
+        return True
+    except OSError: return False
+
+if mode == "live":
+    for i in live_ids(): print(i)
+elif mode == "list":
+    for s in sessions():
+        print(US.join([s["st"], s["sid"], str(s["kb"]), time.strftime("%Y-%m-%d", time.localtime(s["new"])), s["cwd"], s["prompt"]]))
+elif mode == "sum":
+    ss = [s for s in sessions() if s["st"] == arg]
+    print(len(ss), sum(s["kb"] for s in ss))
+elif mode == "delete":
+    ss = sessions()
+    if arg.startswith("id:"):
+        want = arg[3:]
+        m = [s for s in ss if s["sid"] == want or (len(want) >= 8 and s["sid"].startswith(want))]
+        if not m: print("refused no task with id " + want); sys.exit(0)
+        if len(m) > 1: print("refused id " + want + " matches %d tasks" % len(m)); sys.exit(0)
+        if m[0]["st"] == "live": print("refused " + m[0]["sid"] + " is running or was active within the hour"); sys.exit(0)
+    else:
+        m = [s for s in ss if s["st"] == arg]
+    n = kb = f = 0
+    for s in m:
+        ok = all([rm(p) for p in s["paths"]])
+        if ok: n += 1; kb += s["kb"]
+        else: f += 1
+        try:
+            if not os.listdir(s["pp"]): os.rmdir(s["pp"])   # memory/ or anything else keeps it
+        except OSError: pass
+    print("removed", n, kb, f)
+PY
+}
+
+claude_tmp_roots() {  # Claude Code's per-session temp roots (scratchpads, task output)
+  if [ -n "${CK_DISK_CLAUDE_TMP:-}" ]; then [ -d "$CK_DISK_CLAUDE_TMP" ] && echo "$CK_DISK_CLAUDE_TMP"; return 0; fi
+  local u r p seen=""; u="$(id -u)"
+  for r in "/tmp/claude-$u" "$TMPD/claude-$u"; do
+    p="$(CDPATH='' cd -- "$r" 2>/dev/null && pwd -P)" || continue
+    case "$NL$seen$NL" in *"$NL$p$NL"*) continue ;; esac
+    seen="$seen${seen:+$NL}$p"; echo "$p"
+  done
+}
+# entries of <dir> at depth <d> with no file changed for <min> minutes and no live session id in
+# their path (a live session's own temp folder is named after its id)
+idle_entries() {  # dir depth minutes
+  local e id live; live="$(claude_py live)"
+  find "$1" -mindepth "$2" -maxdepth "$2" 2>/dev/null | while IFS= read -r e; do
+    [ -n "$e" ] || continue
+    [ -z "$(find "$e" -mmin -"$3" -print 2>/dev/null | head -1)" ] || continue
+    for id in $(printf '%s\n' "${e#"$1"}" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'); do
+      printf '%s\n' "$live" | grep -qxF -- "$id" && continue 2
+    done
+    echo "$e"
+  done
+}
+claude_temp() { local r; claude_tmp_roots | while IFS= read -r r; do idle_entries "$r" 2 1440; done; }
+CLAUDE_SIDE="shell-snapshots file-history session-env todos debug paste-cache"
+claude_side() { local d; for d in $CLAUDE_SIDE; do [ -d "$HOME/.claude/$d" ] && idle_entries "$HOME/.claude/$d" 1 10080; done; }
+claude_versions() {  # CLI builds no `claude` resolves to, except the newest
+  local d="$HOME/.local/share/claude/versions" keep c newest
+  [ -d "$d" ] || return 0
+  for c in "$HOME/.local/bin/claude" "$(command -v claude 2>/dev/null)"; do
+    [ -n "$c" ] && [ -e "$c" ] && keep="$keep$NL$(python3 -Ic 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$c" 2>/dev/null)"
+  done
+  newest="$(ls -t "$d" 2>/dev/null | head -1)"
+  find "$d" -mindepth 1 -maxdepth 1 2>/dev/null | while IFS= read -r c; do
+    [ "${c##*/}" != "$newest" ] || continue
+    case "$NL$keep$NL" in *"$NL$c$NL"*) continue ;; esac
+    echo "$c"
+  done
+}
+
 npm_dir() { [ -d "$HOME/.npm" ] && echo "$HOME/.npm"; }
 # The store root: each pnpm major keeps its own vN/ beside the others.
 
@@ -358,7 +529,39 @@ EOF
   d="$(pip_dir)";  [ -z "$d" ] || [ ! -d "$d" ] || row pip "$(kb_of "$d")" "pip cache — pip cache purge"
   d="$(uv_dir)";   [ -z "$d" ] || [ ! -d "$d" ] || row uv "$(kb_of "$d")" "uv cache — uv cache prune"
   d="$HOME/.claude/projects"
-  [ ! -d "$d" ] || row claude-history "$(kb_of "$d")" "Claude Code transcripts — never deleted here; cleanupPeriodDays in ~/.claude/settings.json bounds them (default 30)"
+  [ ! -d "$d" ] || row claude-history "$(kb_of "$d")" "all Claude Code tasks (transcripts) — the total; ck-disk sessions lists each one"
+  for v in orphan old; do
+    set -- $(claude_py sum "$v"); [ "${1:-0}" != 0 ] || continue
+    if [ "$v" = orphan ]; then row claude-orphans "$2" "$1 Claude Code task(s) whose project folder is gone — memory/ kept"
+    else row claude-old "$2" "$1 Claude Code task(s) idle for more than ${CK_DISK_CLAUDE_DAYS:-30} days — memory/ kept"; fi
+    claude_py list | awk -F"$US" -v s="$v" '$1 == s { if (++n <= 8) printf "                    · %s %s %s — %s\n", $4, $2, $5, $6 } END { if (n > 8) printf "                    · … %d more (ck-disk sessions)\n", n - 8 }'
+  done
+  list="$(claude_temp)"
+  [ -z "$list" ] || row claude-temp "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) Claude Code temp folder(s) (scratchpads, task output) idle for a day, of no running task"
+  list="$(claude_side)"
+  [ -z "$list" ] || row claude-side "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ~/.claude shell snapshot(s), file-history, session-env, todos, debug and paste-cache entries idle for 7 days"
+  list="$(claude_versions)"
+  [ -z "$list" ] || row claude-versions "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) Claude Code CLI build(s) no claude command uses"
+}
+
+sessions_cmd() {  # every task, newest first
+  local n=0
+  while IFS="$US" read -r st id kb day cwd prompt; do
+    [ -n "$id" ] || continue; n=$((n + 1))
+    printf '%-6s %s %9s  %s  %s — %s\n' "$st" "$day" "$(human "$kb")" "$id" "$cwd" "${prompt:-(no prompt)}"
+  done <<EOF
+$(claude_py list)
+EOF
+  [ "$n" -gt 0 ] || say "no Claude Code tasks found in $HOME/.claude/projects"
+}
+
+clean_session() {  # one task by id (or a unique prefix of 8+ chars)
+  local id="$1" r; r="$(claude_py delete "id:$id")"
+  case "$r" in
+    "removed 1 "*) set -- $r; say "task $id — removed $(human "$3")" ;;
+    refused*) say "task $id — ${r#refused }, kept" ;;
+    *) say "task $id — could not be removed" ;;
+  esac
 }
 
 # ---- clean ---------------------------------------------------------------------------------
@@ -486,6 +689,21 @@ EOF
       kb0="$(printf '%s\n' "$list" | kb_list)"
       printf '%s\n' "$list" | while IFS= read -r d; do [ -z "$d" ] || rm -rf "$d"; done
       say "plugin-cache — freed $(human "$kb0")" ;;
+    claude-orphans|claude-old)
+      has python3 || { say "$key — python3 not found, skipped"; return; }
+      set -- $(claude_py delete "$([ "$key" = claude-old ] && echo old || echo orphan)")
+      say "$key — removed ${2:-0} task(s), $(human "${3:-0}")$([ "${4:-0}" = 0 ] || echo ", $4 failed")" ;;
+    claude-temp|claude-side|claude-versions)
+      list="$(claude_${key#claude-})"; n=0; f=0; kb0=0
+      while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        kb1="$(kb_of "$d")"
+        if rm -rf -- "$d" 2>/dev/null && [ ! -e "$d" ]; then n=$((n + 1)); kb0=$((kb0 + kb1)); else f=$((f + 1)); fi
+      done <<EOF
+$list
+EOF
+      [ "$key" != claude-temp ] || claude_tmp_roots | while IFS= read -r d; do find "$d" -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null; done
+      say "$key — removed $n item(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed")" ;;
     npm|pnpm|yarn|brew|pip|uv)
       d="$("${key}_dir")"; [ -n "$d" ] && [ -d "$d" ] || { say "$key — not installed, skipped"; return; }
       kb0="$(kb_of "$d")"
@@ -515,11 +733,12 @@ clean_volume() {  # a named dangling volume, by name only
 # ---- main ----------------------------------------------------------------------------------
 
 CMD="${1:-}"; [ "$#" -eq 0 ] || shift
-KEYS=""; VOLS=""
+KEYS=""; VOLS=""; SESS=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --root) [ -n "${2:-}" ] || die "--root needs a directory"; add_root "$2"; shift ;;
     --volume) [ -n "${2:-}" ] || die "--volume needs a name"; VOLS="$VOLS $2"; shift ;;
+    --session) case "${2:-}" in [0-9a-f]*) SESS="$SESS $2" ;; *) die "--session needs a task id" ;; esac; shift ;;
     -*) die "unknown option: $1" ;;
     *) KEYS="$KEYS $1" ;;
   esac
@@ -542,9 +761,11 @@ case "$CMD" in
     : >"$W/done"; : >"$W/kept"; : >"$W/fresh"
     scan ;;
   clean)
-    [ -n "$KEYS$VOLS" ] || die "clean needs at least one key (see ck-disk scan) or --volume <name>"
+    [ -n "$KEYS$VOLS$SESS" ] || die "clean needs at least one key (see ck-disk scan), --volume <name> or --session <id>"
     for k in $KEYS; do clean_one "$k"; done
-    for v in $VOLS; do clean_volume "$v"; done ;;
-  -h|--help|"") sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown command: $CMD (scan|clean)" ;;
+    for v in $VOLS; do clean_volume "$v"; done
+    for v in $SESS; do clean_session "$v"; done ;;
+  sessions) sessions_cmd ;;
+  -h|--help|"") sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command: $CMD (scan|clean|sessions)" ;;
 esac

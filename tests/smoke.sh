@@ -158,6 +158,45 @@ out="$(env TMPDIR="$Q" HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-di
 has "qa-logs: a log with a space in its name is sized" "qa-logs" "$out"
 lacks "qa-logs: its size is not 0" "qa-logs            0 KB" "$out"
 
+# ---- ck-disk: Claude Code tasks and leftovers ---------------------------------------------
+echo "=== ck-disk claude ==="
+CH="$WORK/chome"; P="$CH/.claude/projects"; CT="$WORK/ctmp"
+I1=11111111-1111-1111-1111-111111111111; I2=22222222-2222-2222-2222-222222222222
+I3=33333333-3333-3333-3333-333333333333; I4=44444444-4444-4444-4444-444444444444
+mkdir -p "$P/-gone/memory" "$P/-here/$I2/subagents" "$CH/.claude/sessions" "$CH/.claude/shell-snapshots" "$CT/-here/$I2" "$CT/-here/$I4"
+echo note >"$P/-gone/memory/MEMORY.md"
+printf '{"type":"user","cwd":"%s","message":{"content":"fix the gone thing"}}\n' "$WORK/gone-proj" >"$P/-gone/$I1.jsonl"
+printf '{"type":"user","cwd":"%s","message":{"content":"<command-name>/ck-code:build</command-name><command-args>T-03</command-args>"}}\n' "$WORK/roots" >"$P/-here/$I2.jsonl"
+echo x >"$P/-here/$I2/subagents/a.jsonl"
+printf '{"type":"user","cwd":"%s"}\n' "$WORK/roots" >"$P/-here/$I3.jsonl"            # active now
+printf '{"type":"user","cwd":"%s"}\n' "$WORK/roots" >"$P/-here/$I4.jsonl"            # its process runs
+printf '{"pid":%s,"sessionId":"%s"}' "$$" "$I4" >"$CH/.claude/sessions/$$.json"
+echo t >"$CT/-here/$I2/out"; echo t >"$CT/-here/$I4/out"; echo s >"$CH/.claude/shell-snapshots/snap.sh"
+find "$P/-gone/$I1.jsonl" "$P/-here/$I2"* "$P/-here/$I4.jsonl" "$CT" "$CH/.claude/shell-snapshots" -exec touch -t 202001010000 {} +
+CDISK() { env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID HOME="$CH" CK_DISK_CLAUDE_TMP="$CT" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" "$@"; }
+out="$(CDISK scan --root "$WORK/roots" 2>&1)"
+has "claude: an orphaned task is offered" "claude-orphans" "$out"
+has "claude: an idle task is offered" "1 Claude Code task(s) idle" "$out"
+has "claude: a slash command is shown as the prompt" "/ck-code:build T-03" "$out"
+has "claude: idle temp folders are offered" "claude-temp" "$out"
+has "claude: idle side files are offered" "claude-side" "$out"
+out="$(CDISK sessions 2>&1)"
+has "sessions: the active task is live" "live   " "$(printf '%s\n' "$out" | grep "$I3")"
+has "sessions: a task whose process runs is live" "live   " "$(printf '%s\n' "$out" | grep "$I4")"
+has "sessions: --session refuses a live task" "is running or was active within the hour, kept" "$(CDISK clean --session "$I3" 2>&1)"
+[ -f "$P/-here/$I3.jsonl" ] && ok "sessions: the live task survives --session" || bad "sessions: the live task survives --session"
+out="$(CDISK clean claude-orphans claude-old claude-temp claude-side 2>&1)"
+has "claude-orphans: removes the orphaned task" "claude-orphans — removed 1 task(s)" "$out"
+[ -f "$P/-gone/memory/MEMORY.md" ] && ok "claude-orphans: the project's memory/ is kept" || bad "claude-orphans: the project's memory/ is kept"
+[ ! -e "$P/-here/$I2.jsonl" ] && [ ! -e "$P/-here/$I2" ] && ok "claude-old: the task and its folder go" || bad "claude-old: the task and its folder go" "$out"
+[ -f "$P/-here/$I4.jsonl" ] && ok "claude-old: an old task whose process runs is kept" || bad "claude-old: an old task whose process runs is kept"
+[ ! -e "$CT/-here/$I2" ] && ok "claude-temp: an idle temp folder goes" || bad "claude-temp: an idle temp folder goes" "$out"
+[ -f "$CT/-here/$I4/out" ] && ok "claude-temp: a live task's temp folder is kept" || bad "claude-temp: a live task's temp folder is kept"
+[ ! -e "$CH/.claude/shell-snapshots/snap.sh" ] && ok "claude-side: an idle shell snapshot goes" || bad "claude-side: an idle shell snapshot goes" "$out"
+rm -f "$CH/.claude/sessions/$$.json"; touch -t 202001010000 "$P/-here/$I4.jsonl"
+has "--session: a unique 8-char prefix removes the task" "task 44444444 — removed" "$(CDISK clean --session 44444444 2>&1)"
+has "--session: an unknown id is refused" "no task with id deadbeef" "$(CDISK clean --session deadbeef 2>&1)"
+
 # ---- ck-tools-report hook ---------------------------------------------------------------
 echo "=== report hook ==="
 export XDG_CACHE_HOME="$WORK/cache"
