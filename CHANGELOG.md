@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.0.1] — 2026-12-07
+
+### Added
+- **disk-clean**: checks what Claude Code leaves behind and offers to delete it. New keys: `claude-orphans` (tasks whose project folder is gone), `claude-old` (tasks idle more than `CK_DISK_CLAUDE_DAYS` days, default 30), `claude-temp` (per-task temp folders idle a day), `claude-side` (`~/.claude` shell snapshots, file-history, session-env, todos, debug, paste-cache idle 7 days) and `claude-versions` (unused CLI builds). `ck-disk sessions` lists every task with its state, size, folder and first prompt, and `ck-disk clean --session <id>` deletes one. Running tasks, tasks active within the hour and `memory/` folders are never touched. In the desktop app, sidebar sessions are listed too. SKILL.md grew from 6.4 to 8.6 KB to hold the new keys and their safety rules.
+
 ## [3.0.0] — 2026-12-02
 
 A stabilization major: every finding of an audit and an independent review, verified and fixed.
