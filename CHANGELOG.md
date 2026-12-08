@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.1.0] — 2026-12-08
+
+### Added
+- **architect**: new skill. From an idea, notes or existing documents it writes `docs/spec.md` and `docs/architecture.md` in the shapes the ck builders digest — requirement IDs with Given/When/Then criteria, typed entities and contracts, a registry-verified stack, decisions with reasons, open questions with defaults — after at most two question rounds, then audits both against a 100-point readiness check and fixes what fails. `--review` audits and fixes existing spec and architecture docs. Hands off to `/ck-oneshot:shot`, `/ck-code-lite:start` or `/ck-code:plan`.
+
 ## [3.0.2] — 2026-12-08
 
 ### Added
