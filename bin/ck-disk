@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ck-disk — find and free the disk that dev work quietly fills: finished worktrees, Docker
-# leftovers, test logs, package-manager caches and what Claude Code leaves behind.
+# leftovers, test logs, package-manager caches, Unity's Library folders and caches, and what
+# Claude Code leaves behind.
 #
 # Usage:
 #   ck-disk scan [--root <dir>]…     one row per category that holds anything:
@@ -18,7 +19,9 @@
 # worktree (its branch has no commit of its own yet) is kept; a running container is never
 # removed; named Docker volumes are only removed by name (--volume); the main checkout's build
 # output is never touched. A Claude Code task that runs or was active within the hour, and any
-# project's memory/ folder, is never touched.
+# project's memory/ folder, is never touched. Nothing of a Unity project the Editor has open is
+# touched, the machine-wide Unity caches only while no Editor runs, and installed Unity Editors
+# and their modules are reported, never removed (Unity Hub owns them).
 # bash 3.2 compatible.
 
 set -uo pipefail
@@ -457,11 +460,96 @@ yarn_dir() { has yarn && yarn cache dir 2>/dev/null | head -1; }
 
 # ---- scan ----------------------------------------------------------------------------------
 
+# ---- Unity -------------------------------------------------------------------------------
+# A Unity project is a folder holding ProjectSettings/ProjectVersion.txt. Its Library/ is a cache
+# of imported assets and compiled code, rebuilt on the next open (a full reimport: minutes to an
+# hour). Nothing of a project the Editor has open is ever touched: a Unity process naming it in
+# -projectPath, or a Temp/UnityLockfile (left by a crash too: then it stays until opened again).
+
+UNITY_PS=""
+unity_ps_load() { UNITY_PS="$(ps -axww -o args= 2>/dev/null | tr '[:upper:]' '[:lower:]')"; }
+unity_editor_running() { grep -qE '/unity(\.exe)?($| -)' <<<"$UNITY_PS"; }
+unity_open() {  # project → 0 when an Editor or batchmode run has it open
+  local lp
+  [ -e "$1/Temp/UnityLockfile" ] && return 0
+  lp="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/[][\.*^$+?(){}|]/\\&/g')"
+  grep -qE -- "-projectpath[= ]+\"?$lp/?(\"| |$)" <<<"$UNITY_PS"
+}
+unity_projects() {  # every Unity project under the roots and the current repository, worktrees included
+  local r f
+  { printf '%s\n' "$ROOTS"; git rev-parse --show-toplevel 2>/dev/null; } | while IFS= read -r r; do
+    [ -n "$r" ] && [ -d "$r" ] || continue
+    find "$r" -maxdepth 7 \( -name Library -o -name node_modules -o -name .git -o -name Temp \) -prune \
+      -o -path '*/ProjectSettings/ProjectVersion.txt' -print 2>/dev/null
+  done | while IFS= read -r f; do dirname -- "$(dirname -- "$f")"; done | sort -u
+}
+unity_version_of() { sed -n 's/^m_EditorVersion:[[:space:]]*//p' "$1/ProjectSettings/ProjectVersion.txt" 2>/dev/null | tr -d '\r' | head -1; }
+unity_linked_wt() {  # 0 when the project sits in a linked git worktree
+  local a b
+  a="$(g -C "$1" rev-parse --path-format=absolute --git-dir 2>/dev/null)" || return 1
+  b="$(g -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  [ "$a" != "$b" ]
+}
+unity_idle() {  # project → 0 when nobody opened it lately: an hour in a worktree, CK_DISK_UNITY_DAYS (30) days elsewhere
+  if unity_linked_wt "$1"; then
+    [ -z "$(find "$1/Library" "$1/Assets" -mindepth 1 -maxdepth 1 -mmin -60 -print 2>/dev/null | head -1)" ]
+  else
+    # entries only: removing a cache inside Library/ touches the folder itself, not what it holds
+    [ -z "$(find "$1/Library" -mindepth 1 -maxdepth 1 -mtime -"${CK_DISK_UNITY_DAYS:-30}" -print 2>/dev/null | head -1)" ]
+  fi
+}
+unity_tracked() { [ -n "$(g -C "$1" ls-files -- "$2" 2>/dev/null | head -1)" ]; }   # project path → 0 when git tracks a file there
+unity_libraries() {  # Library/ of every closed, idle project
+  local p
+  unity_projects | while IFS= read -r p; do
+    [ -d "$p/Library" ] || continue
+    unity_open "$p" && continue
+    unity_idle "$p" || continue
+    unity_tracked "$p" Library && continue
+    printf '%s\n' "$p/Library"
+  done
+}
+unity_build_caches() {  # caches a closed project rebuilds without a reimport
+  local p d
+  unity_projects | while IFS= read -r p; do
+    unity_open "$p" && continue
+    for d in Temp obj Logs Library/ShaderCache Library/Il2cppBuildCache Library/PlayerDataCache; do
+      [ -d "$p/$d" ] || continue
+      unity_tracked "$p" "$d" && continue
+      printf '%s\n' "$p/$d"
+    done
+  done
+}
+unity_cache_dirs() {  # machine-wide caches: packages (UPM), bee builds, GI, Editor logs
+  local d u="${UPM_CACHE_ROOT:-}"
+  case "$(printf '%s' "$u" | tr '[:upper:]' '[:lower:]')" in *unity*|*upm*) ;; *) u="" ;; esac
+  [ "$u" != "$HOME" ] && [ "$u" != / ] || u=""
+  for d in "$u" "$HOME/Library/Caches/Unity" "$HOME/Library/Unity/cache" "$HOME/.cache/unity3d" \
+           "$HOME/Library/Caches/com.unity3d.UnityEditor" "$HOME/Library/Logs/Unity"; do
+    [ -n "$d" ] && [ -d "$d" ] && printf '%s\n' "$d"
+  done | sort -u
+}
+unity_assetstore_dirs() {
+  local d
+  for d in "$HOME/Library/Unity/Asset Store-5.x" "$HOME/.local/share/unity3d/Asset Store-5.x"; do [ -d "$d" ] && printf '%s\n' "$d"; done
+}
+unity_hub_editors() {  # installed Editor folders: <version dir>
+  local base sec
+  sec="$(sed 's/^"//; s/"$//' "$HOME/Library/Application Support/UnityHub/secondaryInstallPath.json" "$HOME/.config/UnityHub/secondaryInstallPath.json" 2>/dev/null | head -1)"
+  for base in "${CK_DISK_UNITY_EDITORS:-/Applications/Unity/Hub/Editor}" "$sec" "$HOME/Unity/Hub/Editor"; do
+    [ -n "$base" ] && [ -d "$base" ] || continue
+    find "$base" -mindepth 1 -maxdepth 1 -type d 2>/dev/null
+  done | sort -u
+}
+unity_modules() {  # an Editor folder → its platform modules (PlaybackEngines/*)
+  find "$1/PlaybackEngines" "$1/Editor/Data/PlaybackEngines" -mindepth 1 -maxdepth 1 -type d 2>/dev/null
+}
+
 row() { printf '%-17s %9s  %s\n' "$1" "$(human "$2")" "$3"; }
 detail() { printf '                    · %s\n' "$1"; }
 
 scan() {
-  local rows wt br why done_kb=0 done_n=0 kept_kb=0 kept_n=0 fresh_kb=0 fresh_n=0 d kb n list v pj
+  local rows wt br why done_kb=0 done_n=0 kept_kb=0 kept_n=0 fresh_kb=0 fresh_n=0 d kb n list v pj used ukb mkb
   rows="$(worktrees)"
   while IFS="$US" read -r wt br why; do
     [ -n "$wt" ] || continue
@@ -513,6 +601,39 @@ EOF
     row vm-trim "$kb" "Colima VM disk on the host — fstrim hands blocks freed inside the VM back to macOS"
   fi
 
+  if [ -n "$(unity_hub_editors)$(unity_cache_dirs)$(unity_projects | head -1)" ]; then
+    unity_ps_load
+    list="$(unity_libraries)"
+    [ -z "$list" ] || { row unity-library "$(printf '%s\n' "$list" | kb_list)" "Library/ of $(printf '%s\n' "$list" | grep -c .) closed Unity project(s) idle ${CK_DISK_UNITY_DAYS:-30} days (a worktree's: an hour) — rebuilt by a full reimport on the next open"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$(human "$(kb_of "$d")") ${d%/Library}"; done; }
+    list="$(unity_build_caches)"
+    [ -z "$list" ] || row unity-build-cache "$(printf '%s\n' "$list" | kb_list)" "Temp/, obj/, Logs/ and the shader, IL2CPP and player-data caches of closed Unity projects — rebuilt without a reimport"
+    list="$(unity_cache_dirs)"
+    if [ -n "$list" ]; then
+      if unity_editor_running; then row unity-cache "$(printf '%s\n' "$list" | kb_list)" "Unity package, build and GI caches and Editor logs — a Unity Editor is running: close it to clean"
+      else row unity-cache "$(printf '%s\n' "$list" | kb_list)" "Unity package (UPM), build (bee) and GI caches and Editor logs — downloaded or rebuilt on demand"; fi
+    fi
+    list="$(unity_assetstore_dirs)"
+    [ -z "$list" ] || row unity-assetstore "$(printf '%s\n' "$list" | kb_list)" "downloaded Asset Store packages — downloaded again from Package Manager > My Assets"
+    used="$(unity_projects | while IFS= read -r d; do unity_version_of "$d"; done | sort -u)"
+    : >"$W/ue"; : >"$W/um"; ukb=0; mkb=0
+    while IFS= read -r d; do
+      [ -n "$d" ] || continue
+      if grep -qxF "${d##*/}" <<<"$used"; then
+        while IFS= read -r v; do
+          [ -n "$v" ] || continue
+          kb="$(kb_of "$v")"; mkb=$((mkb + kb)); detail "$(human "$kb") ${d##*/} ${v##*/}" >>"$W/um"
+        done <<EOM
+$(unity_modules "$d")
+EOM
+      else
+        kb="$(kb_of "$d")"; ukb=$((ukb + kb)); detail "$(human "$kb") ${d##*/} — $d" >>"$W/ue"
+      fi
+    done <<EOM
+$(unity_hub_editors)
+EOM
+    [ ! -s "$W/ue" ] || { row unity-editors "$ukb" "Unity Editor version(s) no project under the roots uses — report only: uninstall in Unity Hub > Installs > (gear) > Uninstall"; cat "$W/ue"; }
+    [ ! -s "$W/um" ] || { row unity-modules "$mkb" "platform modules of the Editors your projects use — report only: keep the platforms you build for"; cat "$W/um"; }
+  fi
   list="$(qa_files)"
   [ -z "$list" ] || row qa-logs "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
   d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"
@@ -717,6 +838,26 @@ EOF
       esac
       kb1="$(kb_of "$d")"
       say "$key — freed $(human $((kb0 - kb1)))" ;;
+    unity-library|unity-build-cache|unity-cache|unity-assetstore)
+      unity_ps_load
+      if [ "$key" = unity-cache ] || [ "$key" = unity-assetstore ]; then
+        unity_editor_running && { say "$key — a Unity Editor is running: close it, then clean again"; return; }
+      fi
+      case "$key" in
+        unity-library) list="$(unity_libraries)" ;;
+        unity-build-cache) list="$(unity_build_caches)" ;;
+        unity-cache) list="$(unity_cache_dirs)" ;;
+        unity-assetstore) list="$(unity_assetstore_dirs)" ;;
+      esac
+      n=0; f=0; kb0=0
+      while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        kb1="$(kb_of "$d")"
+        if rm -rf -- "$d" 2>/dev/null && [ ! -e "$d" ]; then n=$((n + 1)); kb0=$((kb0 + kb1)); else f=$((f + 1)); fi
+      done <<EOF
+$list
+EOF
+      say "$key — removed $n folder(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed")$([ "$key" != unity-library ] || [ "$n" = 0 ] || echo " (the next open of each project reimports it)")" ;;
     *) say "$key — unknown key, skipped" ;;
   esac
 }
@@ -758,7 +899,7 @@ case "$CMD" in
   scan)
     W="$(mktemp -d "$TMPD/ck-disk.XXXXXX")" || die "no temp dir"
     trap 'rm -rf "$W"' EXIT
-    : >"$W/done"; : >"$W/kept"; : >"$W/fresh"
+    : >"$W/done"; : >"$W/kept"; : >"$W/fresh"; : >"$W/ue"; : >"$W/um"
     scan ;;
   clean)
     [ -n "$KEYS$VOLS$SESS" ] || die "clean needs at least one key (see ck-disk scan), --volume <name> or --session <id>"

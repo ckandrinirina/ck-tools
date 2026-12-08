@@ -234,6 +234,53 @@ eq  "format: a file under _ck-code/ is left alone" "" "$(cat "$WORK/go.calls" 2>
 fev "$F/ok.go" | PATH="$FB:$PATH" "$ROOT/scripts/format.sh"
 has "format: an ordinary go file is still formatted" "ok.go" "$(cat "$WORK/go.calls" 2>/dev/null)"
 
+# ---- ck-disk: Unity ----------------------------------------------------------------------
+echo "=== ck-disk unity ==="
+UB="$WORK/ubin"; mkdir -p "$UB" "$WORK/uhome"
+printf '#!/bin/sh\ncat "%s/ups" 2>/dev/null\n' "$WORK" >"$UB/ps"; chmod +x "$UB/ps"; : >"$WORK/ups"
+UD() { env -u DOCKER_HOST HOME="$WORK/uhome" CK_DISK_UNITY_EDITORS="$WORK/hub" PATH="$UB:$STUB/bin:$PATH" "$ROOT/bin/ck-disk" "$@" --root "$WORK/uroots"; }
+mkunity() {  # name version — a closed Unity project whose Library was last touched long ago
+  local p="$WORK/uroots/$1"
+  mkdir -p "$p/ProjectSettings" "$p/Assets" "$p/Library/ShaderCache" "$p/Library/Artifacts" "$p/Logs"
+  printf 'm_EditorVersion: %s\n' "$2" >"$p/ProjectSettings/ProjectVersion.txt"
+  head -c 4096 /dev/zero >"$p/Library/Artifacts/blob"; echo s >"$p/Library/ShaderCache/s"; echo l >"$p/Logs/l"
+  find "$p/Library" -exec touch -t 202001010000 {} +
+}
+mkunity old 2022.3.1f1; mkunity open 2022.3.1f1; mkunity fresh 2022.3.1f1
+touch "$WORK/uroots/fresh/Library/Artifacts"
+printf '/apps/unity/hub/editor/2022.3.1f1/unity.app/contents/macos/unity -projectpath %s/uroots/open -usehub\n' "$WORK" >"$WORK/ups"
+mkdir -p "$WORK/hub/2022.3.1f1/PlaybackEngines/WebGLSupport" "$WORK/hub/6000.0.1f1/Editor"
+echo w >"$WORK/hub/2022.3.1f1/PlaybackEngines/WebGLSupport/w"; echo e >"$WORK/hub/6000.0.1f1/Editor/e"
+mkdir -p "$WORK/uhome/Library/Caches/Unity/upm"; echo c >"$WORK/uhome/Library/Caches/Unity/upm/c"
+out="$(UD scan 2>&1)"
+has   "unity: an old closed project's Library is offered" "KB $WORK/uroots/old" "$(printf '%s\n' "$out" | grep -A3 '^unity-library')"
+lacks "unity: a project the Editor has open is never offered" "uroots/open" "$(printf '%s\n' "$out" | grep -A3 '^unity-library')"
+lacks "unity: a project opened lately is not offered" "uroots/fresh" "$(printf '%s\n' "$out" | grep -A3 '^unity-library')"
+has   "unity: build caches of closed projects" "unity-build-cache" "$out"
+has   "unity: the global caches wait while an Editor runs" "close it to clean" "$out"
+has   "unity: an Editor no project uses is reported" "6000.0.1f1 — $WORK/hub/6000.0.1f1" "$out"
+has   "unity: a used Editor's modules are reported" "2022.3.1f1 WebGLSupport" "$out"
+lacks "unity: a used Editor is not offered for removal" "· 4 KB 2022.3.1f1 —" "$out"
+out="$(UD clean unity-cache 2>&1)"
+has "unity: the global caches are refused while an Editor runs" "a Unity Editor is running" "$out"
+[ -d "$WORK/uhome/Library/Caches/Unity/upm" ] && ok "unity: and left in place" || bad "unity: and left in place"
+printf '/applications/unity hub.app/contents/macos/unity hub --background\n' >"$WORK/ups"
+has "unity: Unity Hub alone is not a running Editor" "downloaded or rebuilt on demand" "$(UD scan 2>&1)"
+out="$(UD clean unity-cache 2>&1)"
+has "unity: clean unity-cache" "unity-cache — removed 1 folder(s)" "$out"
+printf '/apps/unity/hub/editor/2022.3.1f1/unity.app/contents/macos/unity -projectpath %s/uroots/open -usehub\n' "$WORK" >"$WORK/ups"
+out="$(UD clean unity-build-cache unity-library unity-editors 2>&1)"
+[ ! -e "$WORK/uhome/Library/Caches/Unity" ] && ok "unity: the UPM cache is gone" || bad "unity: the UPM cache is gone"
+[ ! -e "$WORK/uroots/fresh/Logs" ] && [ ! -e "$WORK/uroots/fresh/Library/ShaderCache" ] && ok "unity: build caches removed" || bad "unity: build caches removed"
+[ -e "$WORK/uroots/fresh/Library/Artifacts/blob" ] && ok "unity: a recent Library keeps its imported assets" || bad "unity: a recent Library keeps its imported assets"
+[ ! -e "$WORK/uroots/old/Library" ] && ok "unity: an old Library is removed" || bad "unity: an old Library is removed"
+[ -e "$WORK/uroots/open/Library/ShaderCache/s" ] && [ -e "$WORK/uroots/open/Logs/l" ] && ok "unity: an open project is left whole" || bad "unity: an open project is left whole"
+: >"$WORK/ups"
+mkdir -p "$WORK/uroots/open/Temp" && touch "$WORK/uroots/open/Temp/UnityLockfile"   # a crash leaves it behind
+lacks "unity: a project with a lock file is not offered" "uroots/open" "$(UD scan 2>&1 | grep -A3 '^unity-library')"
+has "unity: Editors are never removed" "unity-editors — unknown key, skipped" "$out"
+[ -d "$WORK/hub/6000.0.1f1" ] && ok "unity: the unused Editor is still installed" || bad "unity: the unused Editor is still installed"
+
 echo
 echo "smoke: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

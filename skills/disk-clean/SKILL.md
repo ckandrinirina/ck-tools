@@ -1,6 +1,6 @@
 ---
 name: disk-clean
-description: Use when the disk is full or filling up, when dev work seems to leave space behind — finished git worktrees, Docker containers, volumes or images from test runs, a Colima VM disk that only grows, test logs, npm/npx, pnpm, Homebrew, pip or Playwright caches, Claude Code tasks, temp folders and old CLI builds — or when the user asks what is using disk space and what can safely be freed. Argument is optional `--root <dir>` (repeatable) for where repositories live.
+description: Use when the disk is full or filling up, when dev work leaves space behind — finished git worktrees, Docker containers, volumes or images from test runs, a growing Colima VM disk, test logs, npm/npx, pnpm, Homebrew, pip or Playwright caches, Unity Library folders, caches and unused Editors, Claude Code tasks, temp folders and old CLI builds — or when the user asks what is using disk space and what can safely be freed. Argument is optional `--root <dir>` (repeatable) for where repositories live.
 argument-hint: "[--root <dir>]…"
 allowed-tools: Bash(ck-disk *) Bash(df *) mcp__ccd_session_mgmt__list_sessions
 effort: medium
@@ -45,6 +45,11 @@ The keys it can print:
 | `qa-logs` | `ck-qa` / `ck-lite-qa` logs and run records older than a day |
 | `replicate-cache`, `playwright-old`, `plugin-cache` | ck-replicate browser profiles, outdated Playwright browsers, plugin versions no install uses |
 | `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv` | package-manager caches, through each tool's own clean command (npm also drops `~/.npm/_npx`) |
+| `unity-library` | `Library/` of Unity projects no Editor has open and nobody opened for `CK_DISK_UNITY_DAYS` (default 30) days — an hour for a project in a linked worktree; the next open reimports the whole project |
+| `unity-build-cache` | `Temp/`, `obj/`, `Logs/` and `Library/` shader, IL2CPP and player-data caches of closed Unity projects — rebuilt without a reimport |
+| `unity-cache` | Unity's machine-wide package (UPM), build (bee) and GI caches and Editor logs — offered only while no Unity Editor runs |
+| `unity-assetstore` | downloaded Asset Store packages — downloaded again from Package Manager > My Assets |
+| `unity-editors`, `unity-modules` | report only — installed Editor versions no project under the roots uses, and the platform modules (Android, WebGL, iOS…) of the ones in use; Unity Hub uninstalls them, never `ck-disk` |
 | `claude-history` | report only — the total of every Claude Code task (transcript) |
 | `claude-orphans` | tasks whose project folder no longer exists (a removed worktree or checkout) |
 | `claude-old` | tasks idle for more than `CK_DISK_CLAUDE_DAYS` (default 30) days |
@@ -70,10 +75,11 @@ Ask with **one `AskUserQuestion` call** (`multiSelect: true`), with only the row
 printed. Each option's label is the key and its size. Group the options into at most four
 questions:
 
-1. **Worktrees and tasks**: `worktrees`, `worktree-builds`, `claude-orphans`, `claude-old`
+1. **Worktrees, projects and tasks**: the largest four of `worktrees`, `worktree-builds`, `unity-library`, `claude-orphans`, `claude-old`
 2. **Docker**: `docker-orphans`, `docker-cache`, `docker-anon`, `vm-trim`
-3. **Caches and leftovers**: the largest four of `qa-logs`, `claude-temp`, `claude-side`,
-   `claude-versions`, `plugin-cache`, `playwright-old`, `replicate-cache`
+3. **Caches and leftovers**: the largest four of `qa-logs`, `unity-build-cache`, `unity-cache`,
+   `unity-assetstore`, `claude-temp`, `claude-side`, `claude-versions`, `plugin-cache`,
+   `playwright-old`, `replicate-cache`
 4. **Package managers**: the largest four of `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv`
 
 A row left out of its question can still be named in "Other", and so can task ids from
@@ -82,9 +88,9 @@ A row left out of its question can still be named in "Other", and so can task id
 Name what a choice costs in its description. `brew` removes old formula versions. `npm`,
 `pnpm` and `docker-cache` mean the next install or pull downloads again. `playwright-old`
 re-downloads for a project pinned to an older Playwright. `claude-orphans`, `claude-old` and a
-named task delete the conversation for good: it can no longer be resumed.
+named task delete the conversation for good: it can no longer be resumed. `unity-library` means a full reimport of each project on its next open (minutes to an hour).
 
-`worktrees-kept` and `claude-history` are report only: show them in the table, never as an option.
+`worktrees-kept`, `claude-history`, `unity-editors` and `unity-modules` are report only: show them in the table, never as an option. For `unity-editors`, name each version with the Unity Hub steps to uninstall it (*Installs → gear → Uninstall*); for `unity-modules`, the platforms the person may not build for.
 
 Desktop sidebar sessions are never deleted here. Archiving one is offered only for a session
 the user names, through `mcp__ccd_session_mgmt__archive_session`; deleting one is left to
@@ -119,6 +125,11 @@ Close with the settings that stop the regrowth, and include only the ones that a
   Docker cleanups, or a smaller `disk:` on the next `colima delete`.
 - **Claude Code tasks**: `cleanupPeriodDays` in `~/.claude/settings.json` (default 30) makes
   Claude Code prune old transcripts itself; `CK_DISK_CLAUDE_DAYS` sets what `claude-old` offers.
+- **Unity**: one Editor version per project line, installed with only the platform modules
+  you build for (each is 2–7 GB); uninstall old versions in Unity Hub after an upgrade. Cap the
+  GI cache in *Preferences → GI Cache → Maximum Cache Size*. With ck-unity, a worktree's
+  `Library/` is a copy-on-write clone on APFS, so it costs space only as it diverges; removing
+  finished worktrees frees it.
 - **pnpm**: a store for each major (`v10/`, `v11/`) stays after the project moves on. `pnpm
   store prune` only prunes the running major.
 
@@ -130,4 +141,5 @@ Close with the settings that stop the regrowth, and include only the ones that a
 - **Never delete anything under `~/.claude` with `rm`** — tasks go only through `claude-orphans`, `claude-old` or `--session <id>`, which keep `memory/` and every live task.
 - **Never delete or archive a desktop sidebar session the user did not name** — archive through the app's own tool, never delete.
 - **Never delete a main checkout's build output, an unmerged branch, or a worktree with uncommitted changes or a live lock** — `ck-disk` refuses them; never work around it with `rm`.
+- **Never remove a Unity Editor or module** — `unity-editors` and `unity-modules` are report only; Unity Hub owns its installs.
 - **Never use `sudo` on the host** — `vm-trim` runs `fstrim` inside the Colima VM only.
