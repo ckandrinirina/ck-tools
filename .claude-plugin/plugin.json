@@ -23,7 +23,7 @@
     "rate-limit",
     "disk-space"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "claude-code": ">=2.1.287"
   },
