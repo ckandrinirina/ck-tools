@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.0.2] — 2026-12-08
+
+### Added
+- **disk-clean**: Unity. `unity-library` frees the `Library/` of Unity projects no Editor has open and nobody opened for `CK_DISK_UNITY_DAYS` (30) days, or an hour in a linked worktree; `unity-build-cache` frees closed projects' `Temp/`, `obj/`, `Logs/` and shader, IL2CPP and player-data caches without forcing a reimport; `unity-cache` frees the machine-wide UPM, bee and GI caches and Editor logs, only while no Editor runs; `unity-assetstore` frees downloaded Asset Store packages. `unity-editors` and `unity-modules` report installed Editor versions no project uses and the platform modules of the rest, for uninstalling in Unity Hub; ck-disk never removes them. A project with an open Editor or a leftover `Temp/UnityLockfile` is never touched. SKILL.md grew from 8.6 to 10.4 KB for the Unity keys and their rules.
+
 ## [3.0.1] — 2026-12-07
 
 ### Added
