@@ -8,14 +8,14 @@ effort: high
 # Social — Plan, Write, Film, Publish, Remember
 
 Runs a product's social media from the repo: a calendar of posts per campaign, each post written
-per network and language, a short video and cover rendered from HTML, published through a
+per network and language, a short video and cover built on real captures of the product, published through a
 browser the user is signed in to, and a short history so nothing is repeated. Every correction
 the user makes becomes a style rule; Malagasy corrections also go to the open Malagasy library.
 
 References (read the one the active phase points to):
 - `references/state.md` — the `_ck-social/` folder: config, calendar, history, style
 - `references/networks.md` — formats per network, best times, publishing steps per browser
-- `references/video.md` — the scene contract, pacing, sizes, `ck-social-render`
+- `references/video.md` — real captures, the scene contract, pacing, sizes, `ck-social-render`
 - `references/scene-template.html` — the starting scene file
 
 ## INPUT
@@ -67,11 +67,18 @@ ls _ck-social 2>/dev/null
 
 ## PHASE 3: VIDEO AND COVER
 
-Follow `references/video.md`: copy `scene-template.html` to the post's `video.html`, write the
-scenes from the approved text, render, then read the cover and 4–6 frames spread over the video
-before showing them. Square for LinkedIn, Facebook and X; vertical for Reels and TikTok.
+Follow `references/video.md`:
+
+1. **Capture first.** List the screens the post's claims need, then capture each from the real
+   product into `captures/` ("Real captures"). Read every capture. A screen you cannot reach →
+   ask the user for it; the post stays `needs-input` until it is in.
+2. Copy `scene-template.html` to the post's `video.html` and write the scenes from the approved
+   text around the captures — the first scene and at least half of them show one.
+3. Render, then read the cover and 4–6 frames spread over the video before showing them.
+   Square for LinkedIn, Facebook and X; vertical for Reels and TikTok.
 
 ```bash
+ck-social-render shot http://localhost:3000/plans _ck-social/posts/2026-12-09-derive/captures/plan.png
 ck-social-render mp4 _ck-social/posts/2026-12-09-derive/video.html _ck-social/posts/2026-12-09-derive/video.mp4
 ck-social-render png _ck-social/posts/2026-12-09-derive/video.html _ck-social/posts/2026-12-09-derive/cover.png --at 27
 ```
@@ -127,7 +134,8 @@ it never publishes. Store the task id in `config.schedule.task`. `schedule off` 
 - **Never invent a number, quote, customer or result** — a missing fact is a `[bracket]` and the post waits.
 - **Never write a post without reading `HISTORY.md` and `STYLE.md` first** — they are the memory that stops repeats and repeated mistakes.
 - **Never type a password, token or verification code** — signing in is the user's; a signed-out network is skipped and named.
-- **Never keep rendered media after its post is published** — `ck-social-render clean` (Phase 4 step 6) runs unasked; only `video.html` and the texts stay.
+- **Never make a text-only video for a product post, and never redraw or mock the product's UI** — the video shows real captures (Phase 3); a post with no capture waits as `needs-input`.
+- **Never keep rendered media after its post is published** — `ck-social-render clean` (Phase 4 step 6) runs unasked; captures included; only `video.html` and the texts stay.
 - **Never press Escape in a composer** — it opens the discard dialog.
 - **Never like, follow, reply to or message anyone** — this skill publishes the user's own posts only.
 - **Never put personal data from the user's accounts into the Malagasy library** — only words, phrases and rules.

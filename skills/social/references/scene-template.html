@@ -44,6 +44,19 @@
 
   .quote { font-size: 84px; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; }
   .cta { margin-top: 56px; font-size: 40px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+
+  /* A real capture of the product (video.md "Real captures"): window chrome, the screenshot,
+     a slow zoom toward data-focus, and an optional highlight box that pops in. */
+  .scene.tight { padding: 90px 70px 120px; justify-content: flex-start; }
+  .shot { margin-top: 30px; border-radius: 22px; overflow: hidden; background: var(--card);
+    border: 2px solid var(--line); box-shadow: 0 40px 90px rgba(0,0,0,.55); }
+  .shot .bar { height: 40px; display: flex; gap: 10px; align-items: center; padding: 0 18px; background: #151a22; }
+  .shot .bar i { width: 13px; height: 13px; border-radius: 50%; background: #3a4352; }
+  .shot .view { position: relative; overflow: hidden; }
+  .shot .zoom { position: relative; will-change: transform; }
+  .shot img { display: block; width: 100%; }
+  .hl { position: absolute; border: 5px solid var(--accent); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0,0,0,.38); }
+  .caption { margin-top: 34px; font-size: 44px; line-height: 1.25; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -83,15 +96,17 @@
     </svg>
   </section>
 
-  <!-- 4: the method -->
-  <section class="scene" data-in="17.5" data-out="25.5">
-    <div class="kicker el" data-d="0.2">Alors j'ai changé de méthode</div>
-    <ul class="points">
-      <li class="el" data-d="0.6">La conception est écrite, <span style="color:var(--ink)">avant le code</span></li>
-      <li class="el" data-d="1.6">Chaque tâche part de cette conception</li>
-      <li class="el" data-d="2.6">Chaque tâche commence par <span class="teal">un test qui échoue</span></li>
-      <li class="el" data-d="3.6">Une revue isolée vérifie le résultat</li>
-    </ul>
+  <!-- 4: the proof — a real capture of the product, never a redrawn one -->
+  <section class="scene tight" data-in="17.5" data-out="25.5">
+    <div class="kicker el" data-d="-0.2">Alors j'ai changé de méthode</div>
+    <div class="shot el" data-d="0.3">
+      <div class="bar"><i></i><i></i><i></i></div>
+      <div class="view"><div class="zoom" data-zoom="1 1.35" data-focus="30% 35%">
+        <img src="captures/plan.png" alt="">
+        <div class="hl dot" data-t="2.4" style="left:8%;top:22%;width:46%;height:24%"></div>
+      </div></div>
+    </div>
+    <p class="caption el" data-d="1.4">Chaque tâche part de la <span class="teal">conception écrite.</span></p>
   </section>
 
   <!-- 5: the rule -->
@@ -134,6 +149,12 @@
       for (const el of s.querySelectorAll('[data-draw]')) {
         const p = ease((t - tin - +el.dataset.draw) / 2.2);
         el.style.strokeDashoffset = (+el.dataset.len) * (1 - p);
+      }
+      for (const el of s.querySelectorAll('[data-zoom]')) {
+        const [z0, z1] = el.dataset.zoom.split(' ').map(Number);
+        const p = Math.min(Math.max((t - tin) / (tout - tin), 0), 1);
+        el.style.transformOrigin = el.dataset.focus || '50% 50%';
+        el.style.transform = `scale(${z0 + (z1 - z0) * p * p * (3 - 2 * p)})`;
       }
       for (const el of s.querySelectorAll('.dot')) {
         el.style.opacity = ease((t - tin - +el.dataset.t) / 0.4);

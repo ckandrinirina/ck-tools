@@ -308,6 +308,7 @@ SR="$WORK/roots/soc"; mkdir -p "$SR/_ck-social/posts/2026-01-01-done" "$SR/_ck-s
 gitq init -q "$SR"
 for P in "$SR"/_ck-social/posts/*/; do
   echo '<html></html>' >"${P}video.html"; head -c 30000 /dev/zero >"${P}video.mp4"; echo x >"${P}cover.png"; echo y >"${P}post.linkedin.fr.md"
+  mkdir -p "${P}captures"; echo z >"${P}captures/plan.png"
 done
 cat >"$SR/_ck-social/CALENDAR.md" <<'EOF'
 | Date | Campaign | Network | Lang | Topic | Status | Folder |
@@ -319,6 +320,7 @@ cat >"$SR/_ck-social/CALENDAR.md" <<'EOF'
 EOF
 out="$(env HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" scan --root "$WORK/roots" 2>&1)"
 has "social-media: a published post's video is listed" "2026-01-01-done/video.mp4" "$out"
+has "social-media: a published post's captures are listed" "2026-01-01-done/captures" "$out"
 lacks "social-media: a post not yet published is left out" "2026-01-02-wait" "$out"
 lacks "social-media: a post still waiting for one network is left out" "2026-01-03-two" "$out"
 out="$(env HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" clean social-media --root "$WORK/roots" 2>&1)"
@@ -328,8 +330,9 @@ has "social-media: clean reports what it freed" "social-media — freed" "$out"
 [ -f "$SR/_ck-social/posts/2026-01-02-wait/video.mp4" ] && ok "social-media: the waiting post keeps its video" || bad "social-media: the waiting post keeps its video"
 out="$("$ROOT/bin/ck-social-render" clean "$SR/_ck-social/posts/2026-01-02-wait" 2>&1)"
 has "ck-social-render clean: removes the rendered files" "removed" "$out"
-[ ! -e "$SR/_ck-social/posts/2026-01-02-wait/cover.png" ] && [ -f "$SR/_ck-social/posts/2026-01-02-wait/video.html" ] \
+[ ! -e "$SR/_ck-social/posts/2026-01-02-wait/cover.png" ] && [ ! -e "$SR/_ck-social/posts/2026-01-02-wait/captures" ] && [ -f "$SR/_ck-social/posts/2026-01-02-wait/video.html" ] \
   && ok "ck-social-render clean: the scene file stays" || bad "ck-social-render clean: the scene file stays"
+has "ck-social-render shot: a path that is not a URL is refused" "shot needs a URL" "$("$ROOT/bin/ck-social-render" shot notaurl "$WORK/x.png" 2>&1)"
 has "ck-social-render clean: a folder with no scene file is refused" "not a post folder" "$("$ROOT/bin/ck-social-render" clean "$WORK" 2>&1)"
 
 # ---- demo: list, clean, and old recordings in the disk scan --------------------------------

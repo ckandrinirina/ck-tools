@@ -44,7 +44,7 @@ The keys it can print:
 | `vm-trim` | the Colima VM disk on the host: `fstrim` returns space freed inside the VM to macOS |
 | `qa-logs` | `ck-qa` / `ck-lite-qa` logs and run records older than a day |
 | `demo-videos` | `/ck-tools:demo` recordings in `_ck-demo/` older than `CK_DISK_DEMO_DAYS` (default 7) days — video, report and scenario; the demo is recorded again on demand |
-| `social-media` | `video.mp4`, `cover.png` and frame images of `_ck-social` posts whose every calendar row is `published`, and frame folders a killed render left in the temp folder — the scene file `video.html` stays and `ck-social-render` rebuilds them |
+| `social-media` | `video.mp4`, `cover.png`, frame images and `captures/` of `_ck-social` posts whose every calendar row is `published`, and frame folders a killed render left in the temp folder — the scene file `video.html` stays and `ck-social-render` rebuilds them |
 | `replicate-cache`, `playwright-old`, `plugin-cache` | ck-replicate browser profiles, outdated Playwright browsers, plugin versions no install uses |
 | `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv` | package-manager caches, through each tool's own clean command (npm also drops `~/.npm/_npx`) |
 | `unity-library` | `Library/` of Unity projects no Editor has open and nobody opened for `CK_DISK_UNITY_DAYS` (default 30) days — an hour for a project in a linked worktree; the next open reimports the whole project |

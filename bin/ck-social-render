@@ -4,22 +4,26 @@
 # Usage:
 #   ck-social-render png <scene.html> <out.png> [--at <seconds>] [--size WxH]
 #   ck-social-render mp4 <scene.html> <out.mp4> [--size WxH] [--fps N]
+#   ck-social-render shot <url> <out.png> [--size WxH] [--wait <ms>]
 #   ck-social-render clean <post-folder>…   # delete the rendered media of published posts
 #
 # The scene file follows the contract in skills/social/references/video.md: it defines
 # window.render(t) and window.DURATION, and stays still when loaded with ?capture.
 # png without --at captures the page as it loads (a poster file); with --at, the frame at t.
 # Size defaults to 1080x1080 (square); 1080x1920 for vertical networks.
+# shot captures the real product — a URL (http(s):// or file://) — at --size (default 1440x900)
+# and 2x pixel density, after the page is idle plus --wait ms (default 800): the screen a post
+# shows. It goes in the post's captures/ folder, which the scene file references.
 # Nothing is left behind: the frame folder of an mp4 render is removed on success, failure and
 # interrupt, and frame folders a killed run left in the temp folder are swept on the next run.
-# `clean` removes what a render wrote into a post folder (video.mp4, cover.png, frame*.png);
-# the scene file video.html stays, so one render call rebuilds them.
+# `clean` removes what a render wrote into a post folder (video.mp4, cover.png, frame*.png,
+# captures/); the scene file video.html stays, so one render call rebuilds them.
 # Needs node and ffmpeg. playwright-core is installed once under ~/.ck/social-render;
 # the browser is the installed Google Chrome, else Playwright's own Chromium.
 set -euo pipefail
 
 die() { echo "ck-social-render: $*" >&2; exit 1; }
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Frame folders of runs that were killed before they could clean up (older than a day).
 find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'ck-social-*' -mtime +0 -exec rm -rf {} + 2>/dev/null || true
@@ -30,10 +34,10 @@ if [ "${1:-}" = clean ]; then
   for dir in "$@"; do
     [ -d "$dir" ] || die "no such folder: $dir"
     [ -f "$dir/video.html" ] || die "$dir has no video.html — not a post folder, nothing removed"
-    for f in "$dir"/video.mp4 "$dir"/cover.png "$dir"/frame*.png; do
-      [ -f "$f" ] || continue
-      kb=$(du -k "$f" | awk '{print $1}'); freed=$((freed + kb))
-      rm -f "$f"; echo "removed $f"
+    for f in "$dir"/video.mp4 "$dir"/cover.png "$dir"/frame*.png "$dir"/captures; do
+      [ -e "$f" ] || continue
+      kb=$(du -sk "$f" | awk '{print $1}'); freed=$((freed + kb))
+      rm -rf -- "$f"; echo "removed $f"
     done
   done
   echo "freed ${freed} KB"
@@ -42,17 +46,22 @@ fi
 
 [ $# -ge 3 ] || usage
 mode="$1" html="$2" out="$3"; shift 3
-case "$mode" in png|mp4) ;; *) die "mode must be png or mp4";; esac
-[ -f "$html" ] || die "no such file: $html"
+case "$mode" in
+  png|mp4) [ -f "$html" ] || die "no such file: $html" ;;
+  shot) case "$html" in http://*|https://*|file://*) ;; *) die "shot needs a URL (http(s):// or file://), got: $html" ;; esac ;;
+  *) die "mode must be png, mp4, shot or clean" ;;
+esac
 command -v node >/dev/null || die "node is not installed"
-[ "$mode" = png ] || command -v ffmpeg >/dev/null || die "ffmpeg is not installed (brew install ffmpeg)"
+[ "$mode" != mp4 ] || command -v ffmpeg >/dev/null || die "ffmpeg is not installed (brew install ffmpeg)"
 
-at="" size="1080x1080" fps=30
+at="" size="1080x1080" fps=30 wait=800
+[ "$mode" = shot ] && size="1440x900"
 while [ $# -gt 0 ]; do
   case "$1" in
     --at) at="$2"; shift 2 ;;
     --size) size="$2"; shift 2 ;;
     --fps) fps="$2"; shift 2 ;;
+    --wait) wait="$2"; shift 2 ;;
     *) die "unknown option $1" ;;
   esac
 done
@@ -67,25 +76,35 @@ fi
 
 abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$PWD" "$(basename "$1")"); }
 mkdir -p "$(dirname "$out")"
-HTML="$(abs "$html")" OUT="$(abs "$out")" MODE="$mode" AT="$at" SIZE="$size" FPS="$fps" \
+[ "$mode" = shot ] && src="$html" || src="file://$(abs "$html")?capture"
+SRC="$src" WAIT="$wait" OUT="$(abs "$out")" MODE="$mode" AT="$at" SIZE="$size" FPS="$fps" \
 NODE_PATH="$DEPS/node_modules" node - <<'JS'
 const { chromium } = require('playwright-core');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { HTML, OUT, MODE, AT, SIZE, FPS } = process.env;
+const { SRC, WAIT, OUT, MODE, AT, SIZE, FPS } = process.env;
 const [w, h] = SIZE.split('x').map(Number);
 (async () => {
   let b;
   try { b = await chromium.launch({ channel: 'chrome' }); }
   catch { try { b = await chromium.launch(); }
     catch { console.error('ck-social-render: no browser — install Google Chrome or run: npx -y playwright install chromium'); process.exit(1); } }
-  const p = await b.newPage({ viewport: { width: w, height: h } });
-  await p.goto('file://' + HTML + '?capture');
-  await p.evaluate(() => document.fonts.ready);
+  const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: MODE === 'shot' ? 2 : 1 });
+  if (MODE === 'shot') {
+    // The real product, as a visitor sees it: wait for the network to settle, then a beat more.
+    try { await p.goto(SRC, { waitUntil: 'networkidle', timeout: 30000 }); }
+    catch (e) { console.error('ck-social-render: could not open ' + SRC + ' — ' + String(e.message).split('\n')[0]); await b.close(); process.exit(1); }
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(Number(WAIT) || 0);
+    await p.screenshot({ path: OUT });
+  } else {
+    await p.goto(SRC);
+    await p.evaluate(() => document.fonts.ready);
+  }
   if (MODE === 'png') {
     if (AT !== '') await p.evaluate(t => window.render && window.render(t), Number(AT));
     await p.screenshot({ path: OUT });
-  } else {
+  } else if (MODE === 'mp4') {
     const D = await p.evaluate(() => window.DURATION);
     if (!D) { console.error('ck-social-render: the scene defines no window.DURATION'); process.exit(1); }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-social-'));

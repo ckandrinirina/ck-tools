@@ -285,7 +285,7 @@ social_media() {  # rendered video/cover/frames of posts every CALENDAR.md row m
       n="posts/$(basename -- "$d")"
       rows="$(grep -F -- "$n" "$c" 2>/dev/null)"; [ -n "$rows" ] || continue
       grep -vq '| *published *|' <<<"$rows" && continue
-      find "$d" -maxdepth 1 -type f \( -name video.mp4 -o -name cover.png -o -name 'frame*.png' \) 2>/dev/null
+      find "$d" -maxdepth 1 \( -type f \( -name video.mp4 -o -name cover.png -o -name 'frame*.png' \) -o -type d -name captures \) 2>/dev/null
     done
   done
   find "$TMPD" -maxdepth 1 -type d -name 'ck-social-*' -mmin +60 2>/dev/null
@@ -657,7 +657,7 @@ EOM
   list="$(qa_files)"
   [ -z "$list" ] || row qa-logs "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
   list="$(social_media)"
-  [ -z "$list" ] || { row social-media "$(printf '%s\n' "$list" | kb_list)" "rendered video(s), cover(s) and frames of published social posts — the scene file stays, ck-social-render rebuilds them"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
+  [ -z "$list" ] || { row social-media "$(printf '%s\n' "$list" | kb_list)" "rendered video(s), cover(s), frames and captures of published social posts — the scene file stays, ck-social-render rebuilds them"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
   list="$(demo_videos)"
   [ -z "$list" ] || { row demo-videos "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) demo recording(s) older than ${CK_DISK_DEMO_DAYS:-7} days — /ck-tools:demo records them again"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
   d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"
