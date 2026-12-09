@@ -333,6 +333,39 @@ has "ck-social-render clean: removes the rendered files" "removed" "$out"
   && ok "ck-social-render clean: the scene file stays" || bad "ck-social-render clean: the scene file stays"
 has "ck-social-render clean: a folder with no scene file is refused" "not a post folder" "$("$ROOT/bin/ck-social-render" clean "$WORK" 2>&1)"
 
+# ---- demo: list, clean, and old recordings in the disk scan --------------------------------
+DR="$WORK/roots/demoapp"; mkdir -p "$DR/_ck-demo/2026-01-01-0900/failures" "$DR/_ck-demo/2026-06-01-0900" "$DR/keep"
+gitq init -q "$DR"
+head -c 40000 /dev/zero >"$DR/_ck-demo/2026-01-01-0900/demo.mp4"
+echo '{"summary":{"pass":3,"warn":1,"fail":2}}' >"$DR/_ck-demo/2026-01-01-0900/report.json"
+head -c 20000 /dev/zero >"$DR/_ck-demo/2026-06-01-0900/demo.mp4"
+touch -t 202001010000 "$DR/_ck-demo/2026-01-01-0900"
+DEMO() { (cd "$DR" && "$ROOT/bin/ck-demo" "$@" 2>&1); }
+if command -v node >/dev/null 2>&1; then
+  out="$(DEMO list)"
+  has "ck-demo list: every recording is listed" "2026-06-01-0900" "$out"
+  has "ck-demo list: with its result" "3 pass, 1 warn, 2 fail" "$out"
+  has "ck-demo list: and a total" "total: 2 demos" "$out"
+  out="$(DEMO list --older 30)"
+  lacks "ck-demo list --older: a fresh recording is left out" "2026-06-01-0900" "$out"
+  has "ck-demo clean: a folder outside _ck-demo is refused" "is not a demo folder" "$(DEMO clean "$DR/keep")"
+  [ -d "$DR/keep" ] && ok "ck-demo clean: and it is still there" || bad "ck-demo clean: and it is still there"
+  echo '{"features":[]}' >"$DR/s.json"
+  has "ck-demo run: a scenario with no features is refused" "no features" "$(DEMO run "$DR/s.json" --out "$DR/_ck-demo/x")"
+  echo '{"features":[{"name":"a","steps":[{"goto":"/"}]}]}' >"$DR/s.json"
+  has "ck-demo run: a missing base URL is named" "no base URL" "$(DEMO run "$DR/s.json" --out "$DR/_ck-demo/x")"
+  out="$(env HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" scan --root "$WORK/roots" 2>&1)"
+  has "demo-videos: an old recording is listed" "2026-01-01-0900" "$out"
+  lacks "demo-videos: a recent one is left out" "2026-06-01-0900" "$out"
+  out="$(env HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" clean demo-videos --root "$WORK/roots" 2>&1)"
+  has "demo-videos: clean reports what it freed" "demo-videos — freed" "$out"
+  [ ! -e "$DR/_ck-demo/2026-01-01-0900" ] && [ -d "$DR/_ck-demo/2026-06-01-0900" ] && ok "demo-videos: only the old recording is gone" || bad "demo-videos: only the old recording is gone"
+  has "ck-demo clean: removes a named recording" "freed" "$(DEMO clean "$DR/_ck-demo/2026-06-01-0900")"
+  [ ! -e "$DR/_ck-demo/2026-06-01-0900" ] && ok "ck-demo clean: the folder is gone" || bad "ck-demo clean: the folder is gone"
+else
+  echo "skip    ck-demo: node is not installed"
+fi
+
 echo
 echo "smoke: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

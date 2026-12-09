@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ck-disk — find and free the disk that dev work quietly fills: finished worktrees, Docker
 # leftovers, test logs, package-manager caches, Unity's Library folders and caches, the rendered
-# media of published social posts, and what Claude Code leaves behind.
+# media of published social posts, old demo recordings, and what Claude Code leaves behind.
 #
 # Usage:
 #   ck-disk scan [--root <dir>]…     one row per category that holds anything:
@@ -289,6 +289,12 @@ social_media() {  # rendered video/cover/frames of posts every CALENDAR.md row m
     done
   done
   find "$TMPD" -maxdepth 1 -type d -name 'ck-social-*' -mmin +60 2>/dev/null
+}
+demo_videos() {  # ck-demo run folders older than CK_DISK_DEMO_DAYS (7) days
+  local r
+  repos | sort -u | while IFS= read -r r; do
+    [ -d "$r/_ck-demo" ] && find "$r/_ck-demo" -mindepth 1 -maxdepth 1 -type d -mtime "+${CK_DISK_DEMO_DAYS:-7}" 2>/dev/null
+  done
 }
 qa_files() {  # ck-qa / ck-lite-qa logs and run-record files older than a day
   find "$TMPD" -maxdepth 1 -type f \( -name 'ck-[0-9]*.log*' -o -name 'ck-lite-[0-9]*.log*' \) -mmin +1440 2>/dev/null
@@ -652,6 +658,8 @@ EOM
   [ -z "$list" ] || row qa-logs "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
   list="$(social_media)"
   [ -z "$list" ] || { row social-media "$(printf '%s\n' "$list" | kb_list)" "rendered video(s), cover(s) and frames of published social posts — the scene file stays, ck-social-render rebuilds them"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
+  list="$(demo_videos)"
+  [ -z "$list" ] || { row demo-videos "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) demo recording(s) older than ${CK_DISK_DEMO_DAYS:-7} days — /ck-tools:demo records them again"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
   d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"
   [ ! -d "$d" ] || row replicate-cache "$(kb_of "$d")" "ck-replicate browser profiles"
   list="$(pw_old)"
@@ -818,6 +826,11 @@ EOF
       kb0="$(printf '%s\n' "$list" | kb_list)"
       printf '%s\n' "$list" | while IFS= read -r d; do [ -n "$d" ] && rm -rf -- "$d"; done
       say "social-media — freed $(human "$kb0")" ;;
+    demo-videos)
+      list="$(demo_videos)"
+      kb0="$(printf '%s\n' "$list" | kb_list)"
+      printf '%s\n' "$list" | while IFS= read -r d; do [ -n "$d" ] && rm -rf -- "$d"; done
+      say "demo-videos — freed $(human "$kb0")" ;;
     replicate-cache)
       d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"; kb0="$(kb_of "$d")"; rm -rf "$d"
       say "replicate-cache — freed $(human "$kb0")" ;;

@@ -1,0 +1,516 @@
+#!/usr/bin/env node
+// ck-demo — record a demo video of a running web app while using it the way a person does, and
+// report what did not work.
+//
+// Usage:
+//   ck-demo run <scenario.json> --out <dir> [--base <url>] [--size 1280x720] [--fps 12] [--pace 1]
+//                 plays every feature of the scenario in a headless Chrome: a real pointer that
+//                 moves and clicks, real key presses, a caption bar. Writes <dir>/demo.mp4,
+//                 <dir>/report.json and <dir>/failures/<feature>.png; prints one line per feature
+//                 (PASS, WARN or FAIL with the step and the reason) and the video's path and size.
+//   ck-demo list [--older <days>]      every recorded demo of this repository: size, age, result
+//   ck-demo clean <dir>… | --all       deletes the named demo folders (or every one)
+//   ck-demo doctor                     checks Node, Chrome and ffmpeg
+//
+// A step fails the way it would for a person: the control is not on screen, is disabled, sits
+// under something else, or the expected result never shows. A feature whose steps pass but that
+// threw a JavaScript error or got a 5xx answer is a WARN. One failed feature never stops the
+// run: the next one starts from its own first step. Scenario format: skills/demo/references/scenario.md.
+//
+// Demos live in <repo>/_ck-demo/<run>/, which holds its own .gitignore: a video is never
+// committed. Nothing else is written: frames are piped to ffmpeg, never stored, and the
+// browser's throwaway profile is removed however the run ends.
+// Zero dependencies: Node >= 22 (global WebSocket) drives an installed Chrome-family browser
+// through the DevTools Protocol; ffmpeg encodes. $CK_CHROME overrides the browser path.
+
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, realpathSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, basename, dirname, resolve, sep } from 'node:path';
+
+const NAME = 'ck-demo';
+const ROOT_DIR = '_ck-demo';
+const die = (msg, code = 2) => { process.stderr.write(`${NAME}: ${msg}\n`); process.exit(code); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function parseArgs(argv) {
+  const pos = [], opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const n = argv[i + 1];
+      if (n === undefined || n.startsWith('--')) opt[a.slice(2)] = true;
+      else (opt[a.slice(2)] = n), i++;
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+
+// ---------- where demos live ----------
+function repoRoot() {
+  try { return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+  catch { return process.cwd(); }
+}
+const demoRoot = () => join(repoRoot(), ROOT_DIR);
+function dirKb(d) {
+  let n = 0;
+  for (const e of readdirSync(d, { withFileTypes: true })) {
+    const p = join(d, e.name);
+    n += e.isDirectory() ? dirKb(p) : Math.ceil(statSync(p).size / 1024);
+  }
+  return n;
+}
+function runs() {
+  const root = demoRoot();
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => {
+    const dir = join(root, e.name);
+    let result = 'no report';
+    try {
+      const r = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).summary;
+      result = `${r.pass} pass, ${r.warn} warn, ${r.fail} fail`;
+    } catch {}
+    return { dir, kb: dirKb(dir), days: Math.floor((Date.now() - statSync(dir).mtimeMs) / 86400000), result };
+  }).sort((a, b) => a.dir.localeCompare(b.dir));
+}
+const human = (kb) => (kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`);
+
+// ---------- browser ----------
+function findChrome() {
+  if (process.env.CK_CHROME) return existsSync(process.env.CK_CHROME) ? process.env.CK_CHROME : null;
+  for (const p of [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  ]) if (existsSync(p)) return p;
+  for (const bin of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser']) {
+    try {
+      const p = execFileSync('which', [bin], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      if (p) return p;
+    } catch {}
+  }
+  return null;
+}
+function findFfmpeg() {
+  try { return execFileSync('which', ['ffmpeg'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
+}
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws; this.id = 0; this.pending = new Map(); this.listeners = new Set();
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && this.pending.has(m.id)) {
+        const { res, rej, t } = this.pending.get(m.id);
+        clearTimeout(t); this.pending.delete(m.id);
+        m.error ? rej(new Error(m.error.message)) : res(m.result);
+      } else for (const l of this.listeners) l(m);
+    };
+  }
+  send(method, params = {}, sessionId, timeout = 30000) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params, sessionId }));
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => { this.pending.delete(id); rej(new Error(`${method} timed out`)); }, timeout);
+      this.pending.set(id, { res, rej, t });
+    });
+  }
+}
+
+async function launch(w, h) {
+  const chrome = findChrome();
+  if (!chrome) die('no Chrome-family browser found — install Chrome or set CK_CHROME=/path/to/chrome', 3);
+  const dir = mkdtempSync(join(tmpdir(), 'ck-demo-'));
+  const proc = spawn(chrome, [
+    `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    '--disable-background-networking', '--disable-sync', '--mute-audio', '--hide-scrollbars',
+    `--window-size=${w},${h}`, '--headless=new', '--remote-debugging-port=0',
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const cleanup = () => {
+    try { proc.kill('SIGKILL'); } catch {}
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  };
+  const wsUrl = await new Promise((res, rej) => {
+    let buf = '';
+    const t = setTimeout(() => rej(new Error(`Chrome did not start in 20s — ${buf.slice(-300)}`)), 20000);
+    proc.stderr.on('data', (d) => {
+      buf += d;
+      const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
+      if (m) clearTimeout(t), res(m[1]);
+    });
+    proc.on('exit', (c) => { clearTimeout(t); rej(new Error(`Chrome exited (${c}) — ${buf.slice(-300)}`)); });
+  }).catch((e) => { cleanup(); die(e.message, 3); });
+  const ws = new WebSocket(wsUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('cannot connect to Chrome')); });
+  return { cdp: new CDP(ws), cleanup };
+}
+
+// ---------- what runs inside the page ----------
+// The pointer, the caption bar and the title card. pointer-events:none keeps them out of every
+// hit test, so they never change what a click reaches.
+const OVERLAY = `(() => {
+  if (window.__ckDemo) return;
+  const mk = (id, css) => { const e = document.createElement('div'); e.id = id; e.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;' + css; return e; };
+  const host = mk('__ck_demo_host', 'inset:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;');
+  const cur = mk('__ck_demo_cursor', 'left:0;top:0;width:22px;height:22px;transform:translate(-100px,-100px);');
+  cur.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l15 8-6.5 1.6L9 18z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  const ring = mk('__ck_demo_ring', 'left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #2f7df6;opacity:0;transform:translate(-100px,-100px);');
+  const cap = mk('__ck_demo_cap', 'left:50%;bottom:22px;transform:translateX(-50%);max-width:86%;padding:10px 18px;border-radius:10px;background:rgba(17,17,17,.88);color:#fff;font-size:17px;line-height:1.35;text-align:center;opacity:0;transition:opacity .2s;');
+  const card = mk('__ck_demo_card', 'inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0f1115;color:#fff;text-align:center;padding:40px;');
+  host.append(ring, cur, cap, card);
+  const mount = () => { if (!host.isConnected && document.documentElement) document.documentElement.appendChild(host); };
+  mount(); document.addEventListener('DOMContentLoaded', mount);
+  window.__ckDemo = {
+    mount,
+    move(x, y) { mount(); cur.style.transform = 'translate(' + x + 'px,' + y + 'px)'; },
+    click(x, y) { mount(); ring.style.transition = 'none'; ring.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(.4)'; ring.style.opacity = '1';
+      requestAnimationFrame(() => { ring.style.transition = 'transform .35s,opacity .35s'; ring.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(1.1)'; ring.style.opacity = '0'; }); },
+    caption(t, bad) { mount(); cap.textContent = t || ''; cap.style.background = bad ? 'rgba(190,30,30,.94)' : 'rgba(17,17,17,.88)'; cap.style.opacity = t ? '1' : '0'; },
+    card(title, sub) { mount(); if (!title) { card.style.display = 'none'; return; }
+      card.innerHTML = ''; const a = document.createElement('div'); a.style.cssText = 'font-size:40px;font-weight:700;'; a.textContent = title;
+      const b = document.createElement('div'); b.style.cssText = 'font-size:20px;opacity:.75;max-width:80%;'; b.textContent = sub || '';
+      card.append(a, b); card.style.display = 'flex'; },
+  };
+})()`;
+
+// Resolve a selector to one visible element and report where a person would click it.
+// text=…  a control (or, failing that, any element) showing that text
+// label=… a field by its <label>, placeholder, aria-label or name
+// else    CSS
+const LOCATE = `((sel, wantInput) => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) !== 0; };
+  const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const own = (e) => e.closest('#__ck_demo_host');
+  let el = null;
+  if (sel.startsWith('text=')) {
+    const want = norm(sel.slice(5));
+    const label = (e) => norm(e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('title'));
+    const ctl = [...document.querySelectorAll('button,a,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],input[type=submit],input[type=button],summary,label,[onclick]')].filter((e) => vis(e) && !own(e));
+    el = ctl.find((e) => label(e) === want) || ctl.find((e) => label(e).includes(want));
+    if (!el) {
+      const all = [...document.querySelectorAll('body *')].filter((e) => vis(e) && !own(e) && norm(e.innerText).includes(want));
+      el = all.find((e) => ![...e.children].some((c) => norm(c.innerText).includes(want))) || null;
+    }
+  } else if (sel.startsWith('label=')) {
+    const want = norm(sel.slice(6));
+    const fields = [...document.querySelectorAll('input,textarea,select,[contenteditable=""],[contenteditable=true]')].filter((e) => vis(e) && !own(e));
+    const names = (e) => [e.labels && [...e.labels].map((l) => l.innerText).join(' '), e.getAttribute('placeholder'), e.getAttribute('aria-label'), e.getAttribute('name'), e.id].map(norm);
+    el = fields.find((e) => names(e).includes(want)) || fields.find((e) => names(e).some((n) => n && n.includes(want))) || null;
+  } else {
+    try { el = [...document.querySelectorAll(sel)].find((e) => vis(e) && !own(e)) || null; } catch (e) { return { error: 'not a valid selector: ' + sel }; }
+  }
+  if (!el) return { missing: true };
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const r = el.getBoundingClientRect();
+  const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+  const top = document.elementFromPoint(x, y);
+  const desc = (e) => e ? e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') : 'nothing';
+  window.__ckDemoEl = el;
+  return { x, y, tag: el.tagName.toLowerCase(), type: el.getAttribute('type') || '',
+    disabled: !!(el.disabled || el.getAttribute('aria-disabled') === 'true'),
+    covered: top && (top === el || el.contains(top) || top.contains(el)) ? '' : desc(top),
+    editable: /^(input|textarea|select)$/i.test(el.tagName) || el.isContentEditable };
+})`;
+
+const KEYS = {
+  Enter: { key: 'Enter', code: 'Enter', vk: 13, text: '\r' }, Tab: { key: 'Tab', code: 'Tab', vk: 9 },
+  Escape: { key: 'Escape', code: 'Escape', vk: 27 }, Backspace: { key: 'Backspace', code: 'Backspace', vk: 8 },
+  Delete: { key: 'Delete', code: 'Delete', vk: 46 }, Space: { key: ' ', code: 'Space', vk: 32, text: ' ' },
+  ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', vk: 38 }, ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', vk: 40 },
+  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', vk: 37 }, ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', vk: 39 },
+};
+
+// ---------- run ----------
+async function run(file, opt) {
+  if (!file || !existsSync(file)) die(`no such scenario file: ${file || '(none)'}`);
+  if (!opt.out || opt.out === true) die('run needs --out <dir>');
+  let sc;
+  try { sc = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { die(`${file} is not valid JSON — ${e.message}`); }
+  const features = Array.isArray(sc.features) ? sc.features : [];
+  if (!features.length) die('the scenario has no features');
+  features.forEach((f, i) => {
+    if (!f.name || !Array.isArray(f.steps) || !f.steps.length) die(`feature ${i + 1} needs a name and at least one step`);
+    f.id = String(f.id || i + 1).replace(/[^\w.-]/g, '-');
+  });
+  const base = String(opt.base && opt.base !== true ? opt.base : sc.base || '').replace(/\/$/, '');
+  if (!/^https?:\/\//.test(base)) die('no base URL — set "base" in the scenario or pass --base http://localhost:3000');
+  const [w, h] = String(opt.size || sc.size || '1280x720').split('x').map(Number);
+  if (!(w > 0 && h > 0)) die('--size must be WxH');
+  const fps = Math.min(30, Math.max(4, Number(opt.fps || 12)));
+  const pace = Math.max(0.2, Number(opt.pace || sc.pace || 1));
+  if (Number(process.versions.node.split('.')[0]) < 22) die(`needs Node >= 22 (found ${process.version})`, 3);
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg) die('ffmpeg is not installed (brew install ffmpeg)', 3);
+  try { await fetch(base + '/', { signal: AbortSignal.timeout(8000) }); }
+  catch { die(`the app does not answer at ${base} — start it first`, 3); }
+
+  const out = resolve(opt.out);
+  mkdirSync(join(out, 'failures'), { recursive: true });
+  if (basename(dirname(out)) === ROOT_DIR) writeFileSync(join(dirname(out), '.gitignore'), '*\n');
+  const video = join(out, 'demo.mp4');
+
+  const { cdp, cleanup } = await launch(w, h);
+  const enc = spawn(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-movflags', '+faststart', video],
+  { stdio: ['pipe', 'ignore', 'pipe'] });
+  let encErr = ''; enc.stderr.on('data', (d) => { encErr += d; });
+  enc.stdin.on('error', () => {});
+  const encDone = new Promise((res) => enc.on('exit', res));
+  let finished = false, ticker = null;
+  const abort = (code) => {
+    if (ticker) clearInterval(ticker);
+    try { enc.kill('SIGKILL'); } catch {}
+    cleanup();
+    if (!finished) try { rmSync(video, { force: true }); if (!existsSync(join(out, 'report.json'))) { rmSync(join(out, 'failures'), { recursive: true, force: true }); if (!readdirSync(out).filter((n) => n !== 'scenario.json').length && !existsSync(join(out, 'scenario.json'))) rmSync(out, { recursive: true, force: true }); } } catch {}
+    process.exit(code);
+  };
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => abort(130));
+  globalThis.__ckAbort = abort;
+
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+  const s = (m, p, t) => cdp.send(m, p, sessionId, t);
+  const seen = { js: [], console: [], http: [], dialogs: [] };
+  const inflight = new Set(); let lastNet = Date.now(), last = null, frames = 0;
+  const reqs = new Map();
+  cdp.listeners.add((m) => {
+    if (m.sessionId !== sessionId) return;
+    const p = m.params || {};
+    switch (m.method) {
+      case 'Page.screencastFrame': last = Buffer.from(p.data, 'base64'); s('Page.screencastFrameAck', { sessionId: p.sessionId }).catch(() => {}); break;
+      case 'Runtime.exceptionThrown': seen.js.push(String(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'error').split('\n')[0].slice(0, 300)); break;
+      case 'Runtime.consoleAPICalled': if (p.type === 'error') seen.console.push((p.args || []).map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300)); break;
+      case 'Network.requestWillBeSent': inflight.add(p.requestId); lastNet = Date.now(); reqs.set(p.requestId, `${p.request.method} ${p.request.url}`); break;
+      case 'Network.responseReceived': if (p.response.status >= 400 && !/favicon/.test(p.response.url)) seen.http.push({ status: p.response.status, request: (reqs.get(p.requestId) || p.response.url).slice(0, 200) }); break;
+      case 'Network.loadingFailed': if (!p.canceled && p.errorText && !/ERR_ABORTED/.test(p.errorText)) seen.http.push({ status: 0, request: `${(reqs.get(p.requestId) || '').slice(0, 200)} — ${p.errorText}` });
+      // falls through
+      case 'Network.loadingFinished': inflight.delete(p.requestId); lastNet = Date.now(); reqs.delete(p.requestId); break;
+      case 'Page.javascriptDialogOpening': seen.dialogs.push(`${p.type}: ${String(p.message).slice(0, 200)}`); s('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); break;
+    }
+  });
+  await s('Page.enable'); await s('Runtime.enable'); await s('Network.enable');
+  await s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  await s('Page.addScriptToEvaluateOnNewDocument', { source: OVERLAY });
+  await s('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: w, maxHeight: h, everyNthFrame: 1 });
+  ticker = setInterval(() => { if (last && enc.stdin.writable) { enc.stdin.write(last); frames++; } }, 1000 / fps);
+
+  const ev = async (expr) => {
+    const r = await s('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(String(r.exceptionDetails.exception?.description || r.exceptionDetails.text).split('\n')[0]);
+    return r.result.value;
+  };
+  const ui = (call) => ev(`(${OVERLAY}, window.__ckDemo.${call}, 1)`).catch(() => {});
+  const q = (v) => JSON.stringify(String(v ?? ''));
+  const settle = async (max = 4000) => {
+    await sleep(250 * pace);
+    const t0 = Date.now();
+    while (Date.now() - t0 < max && (inflight.size > 0 || Date.now() - lastNet < 300)) await sleep(100);
+  };
+  const locate = async (sel, timeout) => {
+    const t0 = Date.now();
+    for (;;) {
+      const r = await ev(`${LOCATE}(${q(sel)})`).catch((e) => ({ error: e.message }));
+      if (r && r.error) throw new Error(r.error);
+      if (r && !r.missing) return r;
+      if (Date.now() - t0 > timeout) throw new Error(`"${sel}" is not on screen (waited ${timeout} ms)`);
+      await sleep(150);
+    }
+  };
+  let mx = Math.round(w / 2), my = Math.round(h / 2);
+  const moveTo = async (x, y) => {
+    const n = 14;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n, e = k * k * (3 - 2 * k);
+      const px = Math.round(mx + (x - mx) * e), py = Math.round(my + (y - my) * e);
+      await s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py });
+      await ui(`move(${px},${py})`);
+      await sleep(18 * pace);
+    }
+    mx = x; my = y;
+  };
+  const pointAt = async (sel, timeout) => {
+    const r = await locate(sel, timeout);
+    await moveTo(r.x, r.y);
+    if (r.disabled) throw new Error(`"${sel}" is disabled`);
+    if (r.covered) throw new Error(`"${sel}" is covered by ${r.covered} — a click cannot reach it`);
+    return r;
+  };
+  const clickAt = async (x, y) => {
+    await ui(`click(${x},${y})`);
+    await s('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await sleep(60);
+    await s('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  };
+  const press = async (name) => {
+    const k = KEYS[name] || (name.length === 1 ? { key: name, code: '', vk: name.toUpperCase().charCodeAt(0), text: name } : null);
+    if (!k) throw new Error(`unknown key "${name}" — one of ${Object.keys(KEYS).join(', ')} or a single character`);
+    await s('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, text: k.text });
+    await s('Input.dispatchKeyEvent', { type: 'keyUp', key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk });
+  };
+  const waitFor = async (what, test, timeout) => {
+    const t0 = Date.now();
+    for (;;) {
+      if (await test().catch(() => false)) return;
+      if (Date.now() - t0 > timeout) throw new Error(`${what} (waited ${timeout} ms)`);
+      await sleep(150);
+    }
+  };
+  const visibleText = (t) => ev(`(document.body ? document.body.innerText : '').replace(/\\s+/g,' ').toLowerCase().includes(${q(String(t).replace(/\s+/g, ' ').toLowerCase())})`);
+
+  const doStep = async (st) => {
+    const timeout = Number(st.timeout || sc.timeout || 6000);
+    if (st.caption !== undefined && Object.keys(st).length === 1) { await ui(`caption(${q(st.caption)})`); await sleep(Math.max(900, String(st.caption).length * 45) * pace); return; }
+    if (st.note) await ui(`caption(${q(st.note)})`);
+    if (st.goto !== undefined) {
+      const url = /^https?:\/\//.test(st.goto) ? st.goto : base + (String(st.goto).startsWith('/') ? '' : '/') + st.goto;
+      const r = await s('Page.navigate', { url });
+      if (r.errorText) throw new Error(`${url} did not load — ${r.errorText}`);
+      await waitFor(`${url} never finished loading`, () => ev('document.readyState !== "loading"'), timeout);
+      await settle();
+    } else if (st.click !== undefined) {
+      const r = await pointAt(st.click, timeout);
+      await clickAt(r.x, r.y); await settle();
+    } else if (st.hover !== undefined) {
+      await pointAt(st.hover, timeout); await sleep(500 * pace);
+    } else if (st.fill !== undefined) {
+      const r = await pointAt(st.fill, timeout);
+      if (!r.editable) throw new Error(`"${st.fill}" is not a field that takes text (${r.tag})`);
+      await clickAt(r.x, r.y);
+      await ev('(() => { const e = window.__ckDemoEl; if (!e) return; if (e.select) e.select(); else if (e.isContentEditable) { const g = getSelection(); g.selectAllChildren(e); } })()');
+      const text = String(st.value ?? '');
+      if (!text) await press('Backspace');
+      for (const ch of text) { await s('Input.insertText', { text: ch }); await sleep(35 * pace); }
+      const got = await ev('(() => { const e = window.__ckDemoEl; return e ? (e.isContentEditable ? e.innerText : e.value) : null; })()');
+      if (r.type !== 'password' && r.type !== 'file' && got != null && String(got).replace(/\s+/g, ' ').trim() !== text.replace(/\s+/g, ' ').trim())
+        throw new Error(`typed "${text}" into "${st.fill}" but the field shows "${String(got).slice(0, 80)}"`);
+      await sleep(200 * pace);
+    } else if (st.select !== undefined) {
+      const r = await pointAt(st.select, timeout);
+      if (r.tag !== 'select') throw new Error(`"${st.select}" is not a drop-down list (${r.tag})`);
+      const ok = await ev(`(() => { const e = window.__ckDemoEl, v = ${q(st.value)}.toLowerCase(); const o = [...e.options].find((o) => o.value.toLowerCase() === v || o.text.trim().toLowerCase() === v); if (!o) return false; e.value = o.value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      if (!ok) throw new Error(`"${st.select}" has no option "${st.value}"`);
+      await settle();
+    } else if (st.press !== undefined) {
+      await press(String(st.press)); await settle();
+    } else if (st.scroll !== undefined) {
+      if (typeof st.scroll === 'number') await s('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mx, y: my, deltaX: 0, deltaY: st.scroll });
+      else await locate(st.scroll, timeout);
+      await sleep(500 * pace);
+    } else if (st.wait !== undefined) {
+      await sleep(Number(st.wait));
+    } else if (st.expect !== undefined) {
+      await waitFor(`expected "${st.expect}" on screen, it never showed`, async () => !(await ev(`${LOCATE}(${q(st.expect)})`)).missing, timeout);
+    } else if (st.expectText !== undefined) {
+      await waitFor(`expected the text "${st.expectText}", it never showed`, () => visibleText(st.expectText), timeout);
+    } else if (st.expectNot !== undefined) {
+      await waitFor(`"${st.expectNot}" should be gone, it is still on screen`, async () => (await ev(`${LOCATE}(${q(st.expectNot)})`)).missing === true, timeout);
+    } else if (st.expectUrl !== undefined) {
+      await waitFor(`expected the address to contain "${st.expectUrl}"`, async () => String(await ev('location.href')).includes(st.expectUrl), timeout)
+        .catch(async (e) => { throw new Error(`${e.message}; it is ${await ev('location.href').catch(() => '?')}`); });
+    } else throw new Error(`unknown step ${JSON.stringify(st)}`);
+    if (st.note) await sleep(600 * pace);
+  };
+  const label = (st) => { const k = Object.keys(st).find((x) => !['value', 'timeout', 'note'].includes(x)); return `${k} ${JSON.stringify(st[k])}${st.value !== undefined && k !== 'fill' ? ` = ${JSON.stringify(st.value)}` : ''}`; };
+
+  const started = Date.now();
+  const results = [];
+  await s('Page.navigate', { url: base + '/' }).catch(() => {});
+  await settle();
+  await ui(`card(${q(sc.title || 'Demo')}, ${q(`${features.length} feature${features.length > 1 ? 's' : ''}`)})`);
+  await sleep(1800 * pace);
+  for (const f of features) {
+    seen.js = []; seen.console = []; seen.http = []; seen.dialogs = [];
+    await ui(`card(${q(f.name)}, ${q(f.description || '')})`);
+    await sleep(1500 * pace);
+    await ui('card("")'); await ui('caption("")');
+    const res = { id: f.id, name: f.name, status: 'pass', steps: f.steps.length, done: 0 };
+    for (let i = 0; i < f.steps.length; i++) {
+      try { await doStep(f.steps[i]); res.done = i + 1; }
+      catch (e) {
+        res.status = 'fail'; res.failedStep = i + 1; res.action = label(f.steps[i]); res.error = e.message;
+        res.screenshot = join('failures', `${f.id}.png`);
+        await ui(`caption(${q(`Not working: ${e.message}`)}, true)`);
+        await sleep(300);
+        try { const shot = await s('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, res.screenshot), Buffer.from(shot.data, 'base64')); } catch { delete res.screenshot; }
+        await sleep(2200 * pace);
+        break;
+      }
+    }
+    await sleep(700 * pace);
+    const http5 = seen.http.filter((x) => x.status >= 500 || x.status === 0);
+    if (seen.js.length) res.jsErrors = [...new Set(seen.js)].slice(0, 10);
+    if (seen.console.length) res.consoleErrors = [...new Set(seen.console)].slice(0, 10);
+    if (seen.http.length) res.httpErrors = seen.http.slice(0, 15);
+    if (seen.dialogs.length) res.dialogs = seen.dialogs.slice(0, 10);
+    if (res.status === 'pass' && (seen.js.length || http5.length)) res.status = 'warn';
+    results.push(res);
+  }
+  const summary = { pass: results.filter((r) => r.status === 'pass').length, warn: results.filter((r) => r.status === 'warn').length, fail: results.filter((r) => r.status === 'fail').length };
+  await ui('caption("")');
+  await ui(`card(${q(summary.fail || summary.warn ? `${summary.pass} of ${results.length} features work` : 'Every feature works')}, ${q(results.filter((r) => r.status !== 'pass').map((r) => `${r.status === 'fail' ? 'Not working' : 'Errors seen'}: ${r.name}`).join('  ·  '))})`);
+  await sleep(2600 * pace);
+
+  clearInterval(ticker); ticker = null;
+  await s('Page.stopScreencast').catch(() => {});
+  enc.stdin.end();
+  const code = await encDone;
+  cleanup();
+  if (code !== 0 || !existsSync(video)) { try { rmSync(video, { force: true }); } catch {} die(`ffmpeg could not write the video — ${encErr.trim().split('\n').pop() || `exit ${code}`}`, 3); }
+  finished = true;
+  const seconds = Math.round(frames / fps);
+  writeFileSync(join(out, 'report.json'), JSON.stringify({ title: sc.title || 'Demo', base, video: 'demo.mp4', seconds, recorded: new Date(started).toISOString(), summary, features: results }, null, 2) + '\n');
+  try { if (!readdirSync(join(out, 'failures')).length) rmSync(join(out, 'failures'), { recursive: true }); } catch {}
+  for (const r of results) {
+    if (r.status === 'fail') console.log(`FAIL  ${r.id}  ${r.name} — step ${r.failedStep}/${r.steps} ${r.action}: ${r.error}${r.screenshot ? `  [${join(out, r.screenshot)}]` : ''}`);
+    else if (r.status === 'warn') console.log(`WARN  ${r.id}  ${r.name} — works, but ${[r.jsErrors && `JavaScript error: ${r.jsErrors[0]}`, r.httpErrors && r.httpErrors.filter((x) => x.status >= 500 || x.status === 0).map((x) => `${x.status || 'failed'} ${x.request}`)[0]].filter(Boolean).join('; ')}`);
+    else console.log(`PASS  ${r.id}  ${r.name} (${r.steps} steps)`);
+  }
+  console.log(`result: ${summary.pass} pass, ${summary.warn} warn, ${summary.fail} fail`);
+  console.log(`video: ${video} (${human(Math.ceil(statSync(video).size / 1024))}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')})`);
+  console.log(`report: ${join(out, 'report.json')}`);
+  process.exit(0);
+}
+
+// ---------- list / clean / doctor ----------
+function list(opt) {
+  const older = opt.older && opt.older !== true ? Number(opt.older) : 0;
+  const rows = runs().filter((r) => r.days >= older);
+  for (const r of rows) console.log(`${r.dir}\t${human(r.kb)}\t${r.days} day${r.days === 1 ? '' : 's'} old\t${r.result}`);
+  if (rows.length) console.log(`total: ${rows.length} demo${rows.length > 1 ? 's' : ''}, ${human(rows.reduce((n, r) => n + r.kb, 0))}`);
+}
+function clean(pos, opt) {
+  const root = demoRoot();
+  const targets = opt.all ? runs().map((r) => r.dir) : pos.map((p) => resolve(p));
+  if (!targets.length) { console.log('nothing to delete'); return; }
+  let kb = 0;
+  for (const t of targets) {
+    if (!existsSync(t)) die(`no such folder: ${t}`);
+    const real = realpathSync(t), rootReal = existsSync(root) ? realpathSync(root) : root;
+    if (dirname(real) !== rootReal) die(`${t} is not a demo folder under ${root}${sep} — nothing removed`);
+    kb += dirKb(real);
+    rmSync(real, { recursive: true, force: true });
+    console.log(`removed ${t}`);
+  }
+  console.log(`freed ${human(kb)}`);
+}
+function doctor() {
+  const chrome = findChrome(), ff = findFfmpeg();
+  console.log(`node ${process.version}${Number(process.versions.node.split('.')[0]) >= 22 ? '' : ' — needs >= 22'}`);
+  console.log(`chrome ${chrome || 'NOT FOUND — install Chrome or set CK_CHROME'}`);
+  console.log(`ffmpeg ${ff || 'NOT FOUND — brew install ffmpeg'}`);
+  process.exit(chrome && ff && Number(process.versions.node.split('.')[0]) >= 22 ? 0 : 1);
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+const { pos, opt } = parseArgs(rest);
+switch (cmd) {
+  case 'run': run(pos[0], opt).catch((e) => { process.stderr.write(`${NAME}: ${e.message}\n`); (globalThis.__ckAbort || process.exit)(1); }); break;
+  case 'list': list(opt); break;
+  case 'clean': clean(pos, opt); break;
+  case 'doctor': doctor(); break;
+  default:
+    process.stdout.write(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 25).map((l) => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
+    process.exit(cmd ? 2 : 0);
+}

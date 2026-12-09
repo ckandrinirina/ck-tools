@@ -7,9 +7,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [3.3.0] — 2026-12-09 (LTS)
 
-Long-term-support release: the marketplace-wide clean-up of what every session and every run pays for. No behaviour change beyond what is listed.
+Long-term-support release: the marketplace-wide clean-up of what every session and every run pays for, plus the new `demo` skill. No behaviour change beyond what is listed.
 
 ### Added
+- **demo**: new skill. Records a demo video of a running web app, one chapter per finished feature, and reports what does not work. The features come from the project's own plan — ck-code stories, ck-code-lite tasks, a ck-oneshot run — or from the README and routes when there is none. `ck-demo` drives a headless Chrome the way a person does (a pointer that moves and clicks, keys typed one by one, captions) and a step fails where a person would be stuck: the control is missing, disabled, covered, or the result never shows; JavaScript errors and 5xx answers are flagged too. Recordings live in `_ck-demo/`, never committed. The run always ends by asking whether to keep or delete the video, the next run asks again about kept ones, and `disk-clean` lists recordings older than a week as `demo-videos`. Needs Node 22, Chrome and ffmpeg; no package to install.
 - **social**: rendered media no longer piles up. `ck-social-render clean <post folder>` deletes a post's `video.mp4`, `cover.png` and frame images, and the skill runs it unasked once the post is published on its last planned network; the scene file `video.html` stays, so one render call rebuilds them.
 - **disk-clean**: new `social-media` row — the rendered media of `_ck-social` posts whose every calendar row is `published`, and frame folders a killed render left in the temp folder.
 
