@@ -14,9 +14,9 @@ ck builders digest — requirement lines, entities, interfaces, a dated stack, d
 reasons — so `/ck-oneshot:shot` meets no gap at its gate. Writes those two files and nothing else.
 
 References:
-- [spec-template.md](references/spec-template.md) — `docs/spec.md`, its template and rules
+- [spec-template.md](../../references/spec-template.md) — `docs/spec.md`, its template and rules
 - [architecture-template.md](references/architecture-template.md) — `docs/architecture.md`
-- [readiness.md](references/readiness.md) — the audit both documents must pass, and the report
+- [readiness.md](../../references/readiness.md) — the audit both documents must pass, and the report
 
 ## INPUT
 
@@ -49,7 +49,13 @@ the manifest, not chosen) plus the change, and the hand-off points at `/ck-code-
 
 ### 1.2 Existing output
 
-`docs/spec.md` or `docs/architecture.md` exists, no `--review`, no `--yes` → one
+`docs/spec.md` exists and `docs/architecture.md` does not → **spec-first**, no question: the
+spec (usually from `/ck-tools:spec`) is the settled product input. Round 1 only prints the
+understanding — no product questions; round 2 asks the technical gaps; Phase 4 writes
+`docs/architecture.md` and edits the spec only where Phase 5 fails a check, keeping its R-IDs
+and wording. A `**Constraints:**` line in the spec binds the stack choice.
+
+Both exist, no `--review`, no `--yes` → one
 `AskUserQuestion`: **Review and fix them** (→ Phase R) / **Rewrite from the sources** /
 **Cancel**. With `--yes` → Phase R.
 
@@ -70,7 +76,7 @@ Announce: `Sources: N documents (<names>).`
 Build, in your head, the project's skeleton: product and users, the `must` outcomes, the
 entities and their relations, the interfaces (screens, endpoints, commands, events), the
 integrations, the constraints. Then list every **gap** — a point a builder would have to guess —
-using the gap list in [readiness.md](references/readiness.md) § 1.
+using the gap list in [readiness.md](../../references/readiness.md) § 1.
 
 ### 2.2 Round 1 — confirm and fill product gaps
 
@@ -121,7 +127,7 @@ know well.
 
 ## PHASE 4: WRITE
 
-`mkdir -p docs`, then write `docs/spec.md` from [spec-template.md](references/spec-template.md)
+`mkdir -p docs`, then write `docs/spec.md` from [spec-template.md](../../references/spec-template.md)
 and `docs/architecture.md` from [architecture-template.md](references/architecture-template.md),
 in the language the sources are written in (the user's when they wrote to you in another).
 Every requirement, entity and interface comes from a source or an answer; every choice no source
@@ -132,7 +138,7 @@ A design link found in a source or in `$ARGUMENTS` (claude.ai/design, figma.com)
 
 ## PHASE 5: AUDIT AND FIX
 
-Run [readiness.md](references/readiness.md) § 2 over both documents. Fix every failed check
+Run [readiness.md](../../references/readiness.md) § 2 over both documents. Fix every failed check
 in place with `Edit` — a missing acceptance criterion, an endpoint with no response shape, an
 entity a requirement uses but the data model lacks — then run it again, at most three passes.
 What only the user can settle becomes an Open question with a recommended default, never a guess

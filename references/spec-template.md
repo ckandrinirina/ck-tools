@@ -1,5 +1,8 @@
 # docs/spec.md — template and rules
 
+Shared by `/ck-tools:spec` (writes it through a conversation) and `/ck-tools:architect` (writes
+it from sources, or takes it as settled input). One template, so either skill's spec feeds the other.
+
 The product spec: **what** to build and how to tell it works. No stack, no file paths — those
 live in `docs/architecture.md`. Written so a digest reader extracts it line by line: one
 requirement per line, one entity per row, one interface per row, exact names and types.
@@ -92,6 +95,7 @@ lines; an email is stored lowercased).
 - **Security and privacy:** <concrete rules — what is personal data, who sees what>
 - **Accessibility:** <level, e.g. WCAG 2.2 AA> · **Languages:** <list> · **Devices:** <list>
 - **Availability and data:** <backups, retention, deletion on request>
+- **Constraints:** <only what the user imposed — a platform, language, host, budget or deadline>   ← omit when none
 
 ## Out of scope
 
