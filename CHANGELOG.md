@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.2.0] — 2026-12-09
+
+### Added
+- **social**: new skill. Runs a product's social media from the repo in `_ck-social/` — a calendar per campaign, each post written per network (LinkedIn, Facebook, X, Instagram, TikTok) and language, a short video and cover rendered from an HTML scene by the new `ck-social-render`, publishing through a browser the user is signed in to, a 3-line history so nothing repeats, engagement tracking, clean-up of outdated posts and an optional daily preparation task. Every correction becomes a style rule. Publishing, commenting and deleting each wait for the user's yes for that exact post.
+- **malagasy**: new skill. Checks, corrects and translates Malagasy text against the open [malagasy-library](https://github.com/ckandrinirina/malagasy-library) (CC BY-SA 4.0) and real sources, and turns every user correction into a logged fix, a dictionary row or — once it repeats — a rule. The new `ck-mg` reads, records and syncs the library; pushing waits for the user's yes per batch.
+
 ## [3.1.0] — 2026-12-08
 
 ### Added
