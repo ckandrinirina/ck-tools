@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.3.1] — 2026-12-09
+
+### Changed
+- **social**: every product video is now built on real captures of the app instead of text-only scenes — proof the product works, not a description of it. Phase 3 captures the screens a post talks about first (`ck-social-render shot <url>`, a frame of a `/ck-tools:demo` recording, or screenshots the user drops in) and the first scene and at least half of them show one, in a window with a slow zoom and a highlight box; a redrawn or mocked UI is never used, and a post with no capture waits as `needs-input`. Captures are deleted with the rest of the media once the post is published.
+- **disk-clean**: the `social-media` row also lists the `captures/` folder of published posts.
+
 ## [3.3.0] — 2026-12-09 (LTS)
 
 Long-term-support release: the marketplace-wide clean-up of what every session and every run pays for, plus the new `demo` skill. No behaviour change beyond what is listed.
