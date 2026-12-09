@@ -1,12 +1,6 @@
 ---
 name: release-prep
-description: >
-  Use when preparing a production release on any project — diffing a source
-  branch against a target branch, writing release notes or a CHANGELOG entry
-  for non-developers, bumping a version file, or opening a release PR.
-  Project-agnostic — detects package.json, pyproject.toml, Cargo.toml, or
-  VERSION. Triggers on "prepare release", "cut a release", "release notes",
-  "bump version", "deploy to prod", "tag a release".
+description: Use when preparing a production release on any project — diffing two branches, writing release notes or a CHANGELOG entry, bumping a version file, or opening a release PR. Triggers on "prepare release", "release notes", "bump version".
 argument-hint: "[source-branch] [target-branch] [--lang=<code>] [--bump=<level>] [--prerelease=<id>] [--dry-run]"
 disable-model-invocation: true
 allowed-tools: Bash(git *) Bash(gh *) Bash(node *) Bash(jq *) Bash(grep *)

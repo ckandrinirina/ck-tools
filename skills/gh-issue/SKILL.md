@@ -1,11 +1,6 @@
 ---
 name: gh-issue
-description: >
-  Use only when the user explicitly asks to create a single GitHub Issue
-  (optionally added to a GitHub Project), or when `implement` hands off to it.
-  Never run it speculatively. Accepts free-text intent or a story file via
-  `--story <path>`. Triggers: "create issue", "open GitHub issue", "file an
-  issue", "add to project board".
+description: Use only when the user explicitly asks to create a single GitHub Issue (optionally added to a GitHub Project), or when `implement` hands off to it. Never run speculatively. Triggers on "create issue", "file an issue", "add to project board".
 argument-hint: "[title-or-description] [--story <path>] [--project <number>] [--label <name>] [--assignee <user>]"
 allowed-tools: Read, Bash(git *), Bash(gh *), AskUserQuestion
 effort: low

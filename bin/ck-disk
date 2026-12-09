@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ck-disk — find and free the disk that dev work quietly fills: finished worktrees, Docker
-# leftovers, test logs, package-manager caches, Unity's Library folders and caches, and what
-# Claude Code leaves behind.
+# leftovers, test logs, package-manager caches, Unity's Library folders and caches, the rendered
+# media of published social posts, and what Claude Code leaves behind.
 #
 # Usage:
 #   ck-disk scan [--root <dir>]…     one row per category that holds anything:
@@ -276,6 +276,20 @@ for mkt in os.listdir(root):
 PY
 }
 
+social_media() {  # rendered video/cover/frames of posts every CALENDAR.md row marks published
+  local r d c n rows
+  repos | sort -u | while IFS= read -r r; do
+    c="$r/_ck-social/CALENDAR.md"; [ -f "$c" ] || continue
+    for d in "$r"/_ck-social/posts/*/; do
+      [ -f "${d}video.html" ] || continue
+      n="posts/$(basename -- "$d")"
+      rows="$(grep -F -- "$n" "$c" 2>/dev/null)"; [ -n "$rows" ] || continue
+      grep -vq '| *published *|' <<<"$rows" && continue
+      find "$d" -maxdepth 1 -type f \( -name video.mp4 -o -name cover.png -o -name 'frame*.png' \) 2>/dev/null
+    done
+  done
+  find "$TMPD" -maxdepth 1 -type d -name 'ck-social-*' -mmin +60 2>/dev/null
+}
 qa_files() {  # ck-qa / ck-lite-qa logs and run-record files older than a day
   find "$TMPD" -maxdepth 1 -type f \( -name 'ck-[0-9]*.log*' -o -name 'ck-lite-[0-9]*.log*' \) -mmin +1440 2>/dev/null
   find "$TMPD/ck-qa-run" "$TMPD/ck-lite-qa-run" -mindepth 2 -maxdepth 3 -type f -mmin +1440 2>/dev/null
@@ -636,6 +650,8 @@ EOM
   fi
   list="$(qa_files)"
   [ -z "$list" ] || row qa-logs "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
+  list="$(social_media)"
+  [ -z "$list" ] || { row social-media "$(printf '%s\n' "$list" | kb_list)" "rendered video(s), cover(s) and frames of published social posts — the scene file stays, ck-social-render rebuilds them"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
   d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"
   [ ! -d "$d" ] || row replicate-cache "$(kb_of "$d")" "ck-replicate browser profiles"
   list="$(pw_old)"
@@ -797,6 +813,11 @@ EOF
       find "$TMPD/ck-qa-run" "$TMPD/ck-lite-qa-run" -mindepth 2 -maxdepth 3 -type f -mmin +1440 -exec rm -f {} + 2>/dev/null
       find "$TMPD/ck-qa-run" "$TMPD/ck-lite-qa-run" -mindepth 1 -type d -empty -delete 2>/dev/null
       say "qa-logs — freed $(human "$kb0")" ;;
+    social-media)
+      list="$(social_media)"
+      kb0="$(printf '%s\n' "$list" | kb_list)"
+      printf '%s\n' "$list" | while IFS= read -r d; do [ -n "$d" ] && rm -rf -- "$d"; done
+      say "social-media — freed $(human "$kb0")" ;;
     replicate-cache)
       d="${XDG_CACHE_HOME:-$HOME/.cache}/ck-replicate"; kb0="$(kb_of "$d")"; rm -rf "$d"
       say "replicate-cache — freed $(human "$kb0")" ;;

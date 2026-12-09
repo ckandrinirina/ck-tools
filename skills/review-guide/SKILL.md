@@ -1,6 +1,6 @@
 ---
 name: review-guide
-description: Use when a human has to review a pull request, branch or diff that is too large to read in one pass — an AI-generated PR, a multi-thousand-line change, a "where do I even start" review — or wants to resume a review left half done. Not for an automated bug hunt (use /code-review). Argument is an optional PR number or URL, branch, commit range, or `--staged`, plus `--resume` or `--lang fr|en`.
+description: Use when a human has to review a pull request, branch or diff too large to read in one pass — an AI-generated PR, a multi-thousand-line change — or wants to resume a review left half done. Not for an automated bug hunt (use /code-review).
 argument-hint: "[PR# | PR URL | branch | A..B | --staged] [--resume] [--lang fr|en]"
 effort: medium
 allowed-tools: Bash(git *) Bash(gh *)

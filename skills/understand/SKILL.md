@@ -1,6 +1,6 @@
 ---
 name: understand
-description: Use when the user wants to understand something quickly and clearly — code (a file, function or whole codebase), a spec or doc, a diff or PR, an error, a config, a command or a technical concept — or asks "explain", "what does this do", "how does this work", "walk me through", "I don't get it", "explique-moi", "c'est quoi", "comment ça marche". Answers in the user's language. Argument is an optional path, URL, PR, pasted text or question, plus `--quick`, `--deep` or `--lang fr|en`.
+description: Use when the user wants something understood quickly — code, a spec or doc, a diff or PR, an error, a config or a concept — or asks "explain", "what does this do", "how does this work", "explique-moi", "c'est quoi". Answers in the user's language.
 argument-hint: "[path | URL | PR# | question] [--quick | --deep] [--lang fr|en]"
 effort: medium
 ---

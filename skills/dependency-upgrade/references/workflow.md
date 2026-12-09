@@ -201,7 +201,7 @@ If a step fails:
 
 ## 5. Cross-repo coordination
 
-When the target repo shares contracts with another (e.g. SOKA-API and SOKA-Web
+When the target repo shares contracts with another (e.g. an API and a web app
 sharing a Prisma schema or an OpenAPI client), Phase 4 cannot start
 unilaterally.
 
@@ -223,23 +223,14 @@ older version).
 
 ---
 
-## 6. Repo-specific subagent routing (SOKA monorepo only)
+## 6. Project subagent routing
 
-Per the SOKA project CLAUDE.md, file edits in each repo go through a dedicated
-subagent for context isolation:
-
-| Repo | Subagent |
-|---|---|
-| `SOKA-API/*` | `@agent-soka-api-modifier` |
-| `SokaLive-WebApp/*` | `@agent-sokalive-webapp-modifier` |
-| `SOKA-Web/*` | `@agent-soka-web-editor` |
-
-When this skill runs against one of these repos:
+When the project's `CLAUDE.md` says file edits in a repo go through a dedicated subagent:
 - **Read** operations (audit, outdated, snapshot capture) are run directly.
 - **Edit** operations (changes to `package.json`, source code, config files)
-  are delegated to the matching subagent with a precise instruction.
+  are delegated to that subagent with a precise instruction.
 
-For non-SOKA repos, edit directly.
+Otherwise, edit directly.
 
 ---
 

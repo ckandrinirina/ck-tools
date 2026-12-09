@@ -1,6 +1,6 @@
 ---
 name: bmad-guide
-description: Use when the user asks how BMAD works, which BMAD workflow, skill or agent to run next, what a BMAD term means, where they are in the BMAD flow, or whether BMAD (any version, v4 to v7) is installed and current in this project. Also use when someone unfamiliar with BMAD lands in a BMAD-using repo and needs orientation.
+description: Use when the user asks how BMAD works, which BMAD workflow, skill or agent to run next, what a BMAD term means, where they are in the flow, or whether BMAD (v4 to v7) is installed and current here. Also orients someone new to a BMAD repo.
 argument-hint: "[task or question]  # e.g. \"add a feature to an existing app\" or \"what is sprint planning\""
 effort: low
 model: haiku

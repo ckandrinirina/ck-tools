@@ -1,6 +1,6 @@
 ---
 name: report
-description: Use when the user says something in ck-tools itself is broken — one of its skills, scripts, hooks or its band did the wrong thing — and wants it reported, when the ck-tools auto-report hook flagged a crash in its own scripts (`--auto <signature>`), or when a ck-tools guarantee visibly failed in this session. Not for a bug in the user's own project (that is `gh-issue`). Argument is optional `--auto <signature>` or the user's own words.
+description: Use when something in ck-tools itself is broken — a skill, script, hook or band did the wrong thing — and should be reported, or when its auto-report hook flagged a crash (`--auto`). Not for a bug in the user's own project (use `gh-issue`).
 argument-hint: "[--auto <signature>] [what you saw]"
 allowed-tools: Bash(ck-tools-report show*) Bash(ck-tools-report dupes*) Bash(ck-tools-report scrub*) Bash(ck-tools-report env*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/ck-tools-report show*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/ck-tools-report dupes*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/ck-tools-report scrub*) Bash(${CLAUDE_PLUGIN_ROOT}/bin/ck-tools-report env*) Read Write Skill
 ---

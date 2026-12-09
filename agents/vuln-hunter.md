@@ -1,6 +1,6 @@
 ---
 name: vuln-hunter
-description: Use when ck-tools:pentest needs one attack class hunted in the repo's source — tracing attacker-controlled input to dangerous sinks, reading the class's scanner output — and the suspected findings returned with file:line, attack path and a safe probe. Read-only, one class per dispatch.
+description: Use when ck-tools:pentest needs one attack class hunted in the repo's source — attacker-controlled input traced to dangerous sinks — and suspected findings returned with file:line, attack path and a safe probe. Read-only, one class per dispatch.
 tools: Read, Grep, Glob
 model: sonnet
 effort: medium

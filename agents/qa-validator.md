@@ -1,6 +1,6 @@
 ---
 name: qa-validator
-description: Use when a ck-tools skill (e.g. `implement`) needs an isolated QA pass on a STORY.md — verify acceptance criteria against the diff, scan touched files for weak-code patterns, and (in FIX mode) confirm a regression test exists that fails before and passes after the fix. Returns PASS / FAIL / PARTIAL.
+description: Use when a ck-tools skill such as `implement` needs an isolated QA pass on a STORY.md — acceptance criteria checked against the diff, touched files scanned for weak code, and in FIX mode a regression test confirmed. Returns PASS, FAIL or PARTIAL.
 tools: Read, Bash, Grep, Glob, REPL
 model: haiku
 effort: low

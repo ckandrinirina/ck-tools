@@ -1,6 +1,6 @@
 ---
 name: disk-clean
-description: Use when the disk is full or filling up, when dev work leaves space behind — finished git worktrees, Docker containers, volumes or images from test runs, a growing Colima VM disk, test logs, npm/npx, pnpm, Homebrew, pip or Playwright caches, Unity Library folders, caches and unused Editors, Claude Code tasks, temp folders and old CLI builds — or when the user asks what is using disk space and what can safely be freed. Argument is optional `--root <dir>` (repeatable) for where repositories live.
+description: Use when the disk is full or filling up, when dev work leaves space behind — git worktrees, Docker, Colima, test logs, package and Playwright caches, Unity Library folders, temp folders, old builds — or when the user asks what is using disk space.
 argument-hint: "[--root <dir>]…"
 allowed-tools: Bash(ck-disk *) Bash(df *) mcp__ccd_session_mgmt__list_sessions
 effort: medium
@@ -43,6 +43,7 @@ The keys it can print:
 | `docker-volumes` | **named** volumes no container uses — may hold a dev database; listed, never offered as a group |
 | `vm-trim` | the Colima VM disk on the host: `fstrim` returns space freed inside the VM to macOS |
 | `qa-logs` | `ck-qa` / `ck-lite-qa` logs and run records older than a day |
+| `social-media` | `video.mp4`, `cover.png` and frame images of `_ck-social` posts whose every calendar row is `published`, and frame folders a killed render left in the temp folder — the scene file `video.html` stays and `ck-social-render` rebuilds them |
 | `replicate-cache`, `playwright-old`, `plugin-cache` | ck-replicate browser profiles, outdated Playwright browsers, plugin versions no install uses |
 | `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv` | package-manager caches, through each tool's own clean command (npm also drops `~/.npm/_npx`) |
 | `unity-library` | `Library/` of Unity projects no Editor has open and nobody opened for `CK_DISK_UNITY_DAYS` (default 30) days — an hour for a project in a linked worktree; the next open reimports the whole project |
@@ -79,7 +80,7 @@ questions:
 2. **Docker**: `docker-orphans`, `docker-cache`, `docker-anon`, `vm-trim`
 3. **Caches and leftovers**: the largest four of `qa-logs`, `unity-build-cache`, `unity-cache`,
    `unity-assetstore`, `claude-temp`, `claude-side`, `claude-versions`, `plugin-cache`,
-   `playwright-old`, `replicate-cache`
+   `playwright-old`, `replicate-cache`, `social-media`
 4. **Package managers**: the largest four of `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv`
 
 A row left out of its question can still be named in "Other", and so can task ids from

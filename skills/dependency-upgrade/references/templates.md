@@ -4,7 +4,7 @@ Each section below is a stand-alone template. Fill the `{{slot}}` placeholders
 from the data captured in `Phase 1.1` and `Phase 1.2` of `SKILL.md`.
 
 Slot reference:
-- `{{repo}}` — repo folder name (e.g. `SOKA-API`).
+- `{{repo}}` — repo folder name (e.g. `my-api`).
 - `{{repo-path}}` — absolute path to repo root.
 - `{{cycle}}` — cycle folder name, ISO date (e.g. `2026-04-22`).
 - `{{cycle-path}}` — `docs/dependency-upgrade/{{cycle}}/`.
@@ -453,7 +453,7 @@ Every phase must pass this checklist before merging. Copy into the PR descriptio
 
 ## Local manual smoke test
 
-(Customise per repo. The list below is the SOKA-API default — adjust for the
+(Customise per repo. The list below is an API-service default — adjust for the
 target project.)
 
 ### Authentication

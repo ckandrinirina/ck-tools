@@ -46,7 +46,16 @@ ck-social-render png _ck-social/posts/2026-12-09-derive/video.html _ck-social/po
 
 The cover is the frame that carries the post's one-line takeaway (`--at` a time inside that
 scene, after its elements have faded in). Check it and a few video frames before showing the
-user: extract frames with `ffmpeg -ss <t> -i video.mp4 -frames:v 1 frame.png` and read them.
+user: extract frames with `ffmpeg -y -ss <t> -i video.mp4 -frames:v 1 frame.png` into the post
+folder and read them, overwriting the same `frame.png` each time.
+
+## Nothing rendered is kept
+
+A re-render overwrites `video.mp4` and `cover.png` in place — never write `video-2.mp4` or a
+dated copy. The renderer removes its own frame folder however the run ends. After the post is
+published on its last planned network, `ck-social-render clean <post folder>` deletes
+`video.mp4`, `cover.png` and `frame*.png` (SKILL.md Phase 4 step 6); `video.html` is the
+source and stays. `/ck-tools:disk-clean` lists any that were missed as `social-media`.
 
 ## Brand
 

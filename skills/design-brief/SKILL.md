@@ -1,6 +1,6 @@
 ---
 name: design-brief
-description: Use when a project's specs, PRD, architecture notes or idea should become a design brief to paste into Claude Design (claude.ai/design) before building, so the finished design link can be handed to /ck-oneshot:shot or another builder. Works in any repo, with or without ck-code. Argument is optional spec paths or an idea in words, plus `--yes`.
+description: Use when a project's specs, PRD, architecture notes or idea should become a design brief to paste into Claude Design (claude.ai/design) before building, so the design link can be handed to /ck-oneshot:shot or another builder. Works in any repo.
 argument-hint: "[spec paths… | idea] [--yes]"
 effort: medium
 allowed-tools: Read Glob Grep Write Bash(ls *) Bash(mkdir -p docs) Bash(pbcopy *) Bash(wl-copy *) Bash(xclip *) AskUserQuestion

@@ -1,6 +1,6 @@
 ---
 name: malagasy
-description: Use when writing, checking, correcting, translating or improving text in Malagasy (teny malagasy) for any purpose — a post, an app's strings, a document, a song or lesson — when the user corrects Malagasy text and the fix should be remembered, when a Malagasy word or term is looked up or added to the shared dictionary, or when the open Malagasy library should be synced with GitHub. Argument is optional `check <text or file>`, `translate <text or file>`, `learn`, `term <word>` or `sync`.
+description: Use when writing, checking, correcting, translating or improving text in Malagasy (teny malagasy), when a correction should be remembered, a word looked up or added to the shared dictionary, or the open Malagasy library synced with GitHub.
 argument-hint: "[check <text|file> | translate <text|file> | learn | term <word> | sync]"
 effort: high
 ---

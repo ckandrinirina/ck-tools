@@ -1,6 +1,6 @@
 ---
 name: social
-description: Use when the user wants to promote a product or share content on LinkedIn, Facebook, X, Instagram or TikTok — planning posts, writing one in any language including Malagasy, making its short video or cover, publishing it, recording what was published, checking how posts did, removing old posts, or a daily posting routine. Argument is optional `plan`, `write <topic>`, `video <post>`, `publish <post>`, `track`, `clean` or `schedule`; with none, prepares today's post.
+description: Use when the user wants to promote a product or share content on LinkedIn, Facebook, X, Instagram or TikTok — planning posts, writing one in any language, making its video or cover, publishing, tracking, removing old posts, or a daily routine.
 argument-hint: "[plan | write <topic> | video <post> | publish <post> | track | clean | schedule]"
 effort: high
 ---
@@ -87,6 +87,16 @@ ck-social-render png _ck-social/posts/2026-12-09-derive/video.html _ck-social/po
 4. Post. Open the activity page, find the post, copy its URL. Add the first comment when the
    network calls for one (its text is in `first-comment.md`, approved with the post).
 5. Record: prepend the entry to `HISTORY.md` (≤ 3 lines), set the calendar row `published`.
+6. **Free the media, unasked.** Once every calendar row of this post folder is `published` or
+   `skipped`, delete what the render wrote — it is rebuilt from `video.html` in one call, and
+   left alone it is a megabyte or more per post for ever:
+
+   ```bash
+   ck-social-render clean _ck-social/posts/2026-12-09-derive
+   ```
+
+   Say `media removed, <n> KB` in one line. A post still waiting for another network keeps its
+   media until that one is published.
 
 ## PHASE 5: TRACK
 
@@ -113,10 +123,11 @@ it never publishes. Store the task id in `config.schedule.task`. `schedule off` 
 
 ## RULES
 
-- **Never publish, comment, or delete without the user's explicit yes for that exact post** — a scheduled run, a calendar entry or an earlier yes is not one.
+- **Never publish, comment, or delete a post on a network without the user's explicit yes for that exact post** — a scheduled run, a calendar entry or an earlier yes is not one.
 - **Never invent a number, quote, customer or result** — a missing fact is a `[bracket]` and the post waits.
 - **Never write a post without reading `HISTORY.md` and `STYLE.md` first** — they are the memory that stops repeats and repeated mistakes.
 - **Never type a password, token or verification code** — signing in is the user's; a signed-out network is skipped and named.
+- **Never keep rendered media after its post is published** — `ck-social-render clean` (Phase 4 step 6) runs unasked; only `video.html` and the texts stay.
 - **Never press Escape in a composer** — it opens the discard dialog.
 - **Never like, follow, reply to or message anyone** — this skill publishes the user's own posts only.
 - **Never put personal data from the user's accounts into the Malagasy library** — only words, phrases and rules.

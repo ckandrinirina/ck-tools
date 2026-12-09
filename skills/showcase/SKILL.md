@@ -1,11 +1,6 @@
 ---
 name: showcase
-description: >
-  Use when the user wants to generate a modern presentation or landing website
-  for their product or app (mobile, desktop, web) from its existing documentation
-  or codebase, and optionally deploy it to a free host. Triggers on requests like
-  "create a showcase site for my app", "build a landing page for my project",
-  "publish a product website".
+description: Use when the user wants a modern presentation or landing website generated for their product or app from its documentation or codebase, optionally deployed to a free host. Triggers on "showcase site", "landing page for my project", "product website".
 argument-hint: "[optional product name or output directory]"
 effort: high
 ---

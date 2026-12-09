@@ -1,11 +1,6 @@
 ---
 name: dependency-upgrade
-description: >
-  Use when planning or executing a dependency upgrade in a repo using npm,
-  yarn, or pnpm, or when resuming an upgrade cycle already in progress.
-  Triggers on "upgrade dependencies", "fix vulnerabilities", "npm audit fix",
-  CVE alerts, outdated majors, framework migration prep, and quarterly or
-  yearly security sweeps.
+description: Use when planning or executing a dependency upgrade in an npm, yarn or pnpm repo, or resuming an upgrade cycle. Triggers on "upgrade dependencies", "fix vulnerabilities", "npm audit fix", CVE alerts, outdated majors and security sweeps.
 argument-hint: "[repo-path] [--new]"
 disable-model-invocation: true
 effort: medium
@@ -18,10 +13,11 @@ upgrade cycle is a self-contained dated folder, so the same repo can run an
 upgrade in 2026-04, another in 2026-12, and a third in 2027-06 with no
 collision and a permanent audit trail.
 
-For all doc templates (README, phase files, verification, risks, critical-files),
-see [references/templates.md](references/templates.md).
-For phase mechanics (snapshot capture, CVE classification, validation gates,
-resume detection algorithm), see [references/workflow.md](references/workflow.md).
+Read each reference only at the step that needs it, never up front:
+[references/templates.md](references/templates.md) when writing a cycle's docs (README, phase
+files, verification, risks, critical-files);
+[references/workflow.md](references/workflow.md) for phase mechanics (snapshot capture, CVE
+classification, validation gates, resume detection).
 
 ---
 
@@ -85,13 +81,8 @@ work — start a new dated folder instead. The audit trail is append-only.
    - `yarn.lock` -> `yarn`
    - `pnpm-lock.yaml` -> `pnpm`
 3. Read `package.json` `name` and any project `CLAUDE.md` to capture project
-   conventions (test commands, lint, build, repo-specific rules).
-4. **If the repo is part of the SOKA monorepo, delegate file edits to the
-   matching subagent** (per project CLAUDE.md):
-   - `SOKA-API/*` -> `@agent-soka-api-modifier`
-   - `SokaLive-WebApp/*` -> `@agent-sokalive-webapp-modifier`
-   - `SOKA-Web/*` -> `@agent-soka-web-editor`
-     For other repos, edit directly.
+   conventions (test commands, lint, build, repo-specific rules). When it names a dedicated
+   subagent for edits in this repo, delegate file edits to it; otherwise edit directly.
 
 ### 0.2 Detect the active cycle (or start a new one)
 
@@ -169,27 +160,14 @@ Each greps `<pkg>` usage and fetches its migration/changelog notes (context7 for
 a structured `{bucket recommendation, integration points, breaking-change notes}` — no writes. The
 orchestrator merges the reports, assigns final buckets, and authors `critical-files.md`. Below ~8
 findings, classify inline. This is investigation only: all of Phase 2 (install, lockfile writes,
-shared audit/build/test, the fail-fast gate) and SOKA subagent routing stay strictly sequential.
+shared audit/build/test, the fail-fast gate) and any edits routed through a project subagent stay strictly sequential.
 
 See `references/workflow.md` § 2 for tie-breaker rules.
 
 ### 1.3 Generate the doc set
 
-Inside the cycle folder (`$CYCLE/`), create the following files using the
-templates from [references/templates.md](references/templates.md):
-
-```
-$CYCLE/
-  README.md             # Context, scope, plan structure, sequence, decisions
-  00-foundation.md      # engines pin, extraneous packages, pin relax, CI baseline
-  01-phase-security.md  # critical + high CVE fixes
-  02-phase-minors.md    # minors + safe majors
-  03-phase-<fw>.md      # framework major (filename reflects target)
-  04-phase-deferred.md  # high-risk majors + schema-shared upgrades
-  verification.md       # shared per-phase checklist (build, test, audit, smoke)
-  risks.md              # risk matrix + approved decisions + go/no-go signals
-  critical-files.md     # integration-point map by phase
-```
+Inside the cycle folder (`$CYCLE/`), create the files listed under [DIRECTORY LAYOUT](#directory-layout) (`README.md` through
+`critical-files.md`), each from its template in [references/templates.md](references/templates.md).
 
 After writing, summarise the plan back to the user (file list + recommended
 sequence) and **stop**. Wait for them to approve before executing any phase.
@@ -238,7 +216,7 @@ action in order. For each upgrade:
 3. If tests fail, **stop and diagnose** — do not chain more upgrades on top of
    a broken build. Update the phase file with what broke and how it was fixed.
 
-For SOKA repos, route file edits through the matching subagent (see 0.1).
+When the project's `CLAUDE.md` routes edits through a dedicated subagent, use it (see 0.1).
 
 ### 2.4 Snapshot after + record results
 
@@ -299,21 +277,6 @@ snapshot **and** the user has merged the corresponding PRs. To close it:
   `prisma/schema.prisma`, OpenAPI spec, or any shared type declaration changes,
   flag it in `risks.md` and stop until the user confirms downstream consumers
   are aligned.
-
----
-
-## QUICK REFERENCE
-
-| Situation                                      | Action                                                                      |
-| ---------------------------------------------- | --------------------------------------------------------------------------- |
-| First run on a repo                            | NEW MODE -> create cycle dir for today -> baseline -> generate plan -> stop |
-| One cycle exists, mid-flight                   | RESUME MODE -> continue same cycle                                          |
-| Cycle exists and is complete                   | Ask user; with `--new` create today's cycle                                 |
-| Multiple incomplete cycles                     | Ambiguous -> ask user which to resume                                       |
-| Last snapshot in cycle is `phase-N-after`      | Next phase is `N+1` within same cycle                                       |
-| Last snapshot in cycle is `phase-N-before`     | Phase N is mid-flight, resume it                                            |
-| Schema-shared package (Prisma, OpenAPI client) | Force-defer to Phase 4, add coordination note                               |
-| User pauses mid-phase                          | Leave snapshot dirs as-is, exit cleanly                                     |
 
 ---
 

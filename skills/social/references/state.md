@@ -14,7 +14,8 @@ _ck-social/
         ├── post.linkedin.fr.md      one file per network × language
         ├── post.facebook.mg.md
         ├── first-comment.md
-        ├── video.html  video.mp4  cover.png
+        ├── video.html               the scene, kept
+        ├── video.mp4  cover.png     rendered from it, deleted once the post is published
         └── draft/                   the texts exactly as first proposed, kept to diff against
 ```
 

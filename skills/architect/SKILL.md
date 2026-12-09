@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Use when a project needs a build-ready product spec and software architecture written from an idea, notes or existing documents — before /ck-oneshot:shot, /ck-code-lite:start or /ck-code:plan builds it — or when existing spec or architecture docs should be audited for gaps, contradictions and guessed decisions and fixed (--review). Works in any repo. Argument is optional doc paths or an idea in words, plus --review or --yes.
+description: Use when a project needs a build-ready product spec and software architecture written from an idea, notes or documents before /ck-oneshot:shot, /ck-code-lite:start or /ck-code:plan builds it, or existing docs audited and fixed (--review).
 argument-hint: "[doc paths… | idea] [--review] [--yes]"
 effort: high
 allowed-tools: Read Glob Grep Write Edit Bash(ls *) Bash(mkdir -p docs) Bash(npm view *) Bash(pip index versions *) Bash(cargo search *) Bash(go list -m *) Bash(gem search *) WebSearch WebFetch AskUserQuestion

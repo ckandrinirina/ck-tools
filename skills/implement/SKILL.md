@@ -1,12 +1,6 @@
 ---
 name: implement
-description: >
-  Use when the user asks to implement a feature, fix a bug, or refactor code in
-  any project on the go — without ck-code's full design+architecture workflow.
-  Project-agnostic (Go, Node, Python, Rust, Java, etc.). Optionally accepts an
-  existing story file as reference (from ck-code or a prior `implement` run).
-  Triggers: "implement", "add a feature", "fix this bug", "refactor", "build
-  this", "make this work".
+description: Use when the user asks to implement a feature, fix a bug or refactor code in any project on the go, without ck-code's full workflow. Project-agnostic, optionally from an existing story file. Triggers on "implement", "add a feature", "fix this bug".
 argument-hint: "[task description] [--story <path>]"
 disable-model-invocation: true
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Skill, Agent, AskUserQuestion, WebSearch, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs

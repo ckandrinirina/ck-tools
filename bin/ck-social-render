@@ -4,17 +4,43 @@
 # Usage:
 #   ck-social-render png <scene.html> <out.png> [--at <seconds>] [--size WxH]
 #   ck-social-render mp4 <scene.html> <out.mp4> [--size WxH] [--fps N]
+#   ck-social-render clean <post-folder>…   # delete the rendered media of published posts
 #
 # The scene file follows the contract in skills/social/references/video.md: it defines
 # window.render(t) and window.DURATION, and stays still when loaded with ?capture.
 # png without --at captures the page as it loads (a poster file); with --at, the frame at t.
 # Size defaults to 1080x1080 (square); 1080x1920 for vertical networks.
+# Nothing is left behind: the frame folder of an mp4 render is removed on success, failure and
+# interrupt, and frame folders a killed run left in the temp folder are swept on the next run.
+# `clean` removes what a render wrote into a post folder (video.mp4, cover.png, frame*.png);
+# the scene file video.html stays, so one render call rebuilds them.
 # Needs node and ffmpeg. playwright-core is installed once under ~/.ck/social-render;
 # the browser is the installed Google Chrome, else Playwright's own Chromium.
 set -euo pipefail
 
 die() { echo "ck-social-render: $*" >&2; exit 1; }
-[ $# -ge 3 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+# Frame folders of runs that were killed before they could clean up (older than a day).
+find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'ck-social-*' -mtime +0 -exec rm -rf {} + 2>/dev/null || true
+
+if [ "${1:-}" = clean ]; then
+  shift; [ $# -ge 1 ] || usage
+  freed=0
+  for dir in "$@"; do
+    [ -d "$dir" ] || die "no such folder: $dir"
+    [ -f "$dir/video.html" ] || die "$dir has no video.html — not a post folder, nothing removed"
+    for f in "$dir"/video.mp4 "$dir"/cover.png "$dir"/frame*.png; do
+      [ -f "$f" ] || continue
+      kb=$(du -k "$f" | awk '{print $1}'); freed=$((freed + kb))
+      rm -f "$f"; echo "removed $f"
+    done
+  done
+  echo "freed ${freed} KB"
+  exit 0
+fi
+
+[ $# -ge 3 ] || usage
 mode="$1" html="$2" out="$3"; shift 3
 case "$mode" in png|mp4) ;; *) die "mode must be png or mp4";; esac
 [ -f "$html" ] || die "no such file: $html"
@@ -63,14 +89,23 @@ const [w, h] = SIZE.split('x').map(Number);
     const D = await p.evaluate(() => window.DURATION);
     if (!D) { console.error('ck-social-render: the scene defines no window.DURATION'); process.exit(1); }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-social-'));
+    // The frames are ~1 MB a second of video: never leave them, however the run ends.
+    const drop = () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} };
+    process.on('exit', drop);
+    for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));
     const fps = Number(FPS);
-    for (let i = 0; i < Math.round(D * fps); i++) {
-      await p.evaluate(t => window.render(t), i / fps);
-      await p.screenshot({ path: `${dir}/f${String(i).padStart(5, '0')}.png` });
-    }
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', `${dir}/f%05d.png`,
-      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', OUT]);
-    fs.rmSync(dir, { recursive: true });
+    try {
+      for (let i = 0; i < Math.round(D * fps); i++) {
+        await p.evaluate(t => window.render(t), i / fps);
+        await p.screenshot({ path: `${dir}/f${String(i).padStart(5, '0')}.png` });
+      }
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', `${dir}/f%05d.png`,
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', OUT]);
+    } catch (e) {
+      console.error('ck-social-render: render failed, frames removed — ' + String(e.message).split('\n')[0]);
+      await b.close().catch(() => {});
+      process.exit(1);
+    } finally { drop(); }
   }
   await b.close();
   console.log('wrote ' + OUT);

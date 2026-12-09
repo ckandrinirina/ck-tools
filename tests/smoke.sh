@@ -303,6 +303,36 @@ has "ck-mg: push" "pushed: learn" "$(MG push 'learn: test' 2>&1)"
 has "ck-mg: the remote has the row" "rindrambaiko" "$(git --git-dir="$WORK/mg-remote.git" show main:dictionary/tech.tsv 2>&1)"
 has "ck-mg: nothing left to push" "nothing to push" "$(MG push 'again' 2>&1)"
 
+# ---- social: rendered media is removed once a post is published -----------------------------
+SR="$WORK/roots/soc"; mkdir -p "$SR/_ck-social/posts/2026-01-01-done" "$SR/_ck-social/posts/2026-01-02-wait" "$SR/_ck-social/posts/2026-01-03-two"
+gitq init -q "$SR"
+for d in done wait two; do
+  P="$SR/_ck-social/posts/2026-01-0$( [ $d = done ] && echo 1 || { [ $d = wait ] && echo 2 || echo 3; } )-$d"
+  echo '<html></html>' >"$P/video.html"; head -c 30000 /dev/zero >"$P/video.mp4"; echo x >"$P/cover.png"; echo y >"$P/post.linkedin.fr.md"
+done
+cat >"$SR/_ck-social/CALENDAR.md" <<'EOF'
+| Date | Campaign | Network | Lang | Topic | Status | Folder |
+|---|---|---|---|---|---|---|
+| 2026-01-01 | c | linkedin | fr | a | published | posts/2026-01-01-done |
+| 2026-01-02 | c | linkedin | fr | b | ready | posts/2026-01-02-wait |
+| 2026-01-03 | c | linkedin | fr | c | published | posts/2026-01-03-two |
+| 2026-01-03 | c | facebook | fr | c | ready | posts/2026-01-03-two |
+EOF
+out="$(env HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" scan --root "$WORK/roots" 2>&1)"
+has "social-media: a published post's video is listed" "2026-01-01-done/video.mp4" "$out"
+lacks "social-media: a post not yet published is left out" "2026-01-02-wait" "$out"
+lacks "social-media: a post still waiting for one network is left out" "2026-01-03-two" "$out"
+out="$(env HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" clean social-media --root "$WORK/roots" 2>&1)"
+has "social-media: clean reports what it freed" "social-media — freed" "$out"
+[ ! -e "$SR/_ck-social/posts/2026-01-01-done/video.mp4" ] && [ -f "$SR/_ck-social/posts/2026-01-01-done/video.html" ] && [ -f "$SR/_ck-social/posts/2026-01-01-done/post.linkedin.fr.md" ] \
+  && ok "social-media: the video is gone, the scene and the text stay" || bad "social-media: the video is gone, the scene and the text stay"
+[ -f "$SR/_ck-social/posts/2026-01-02-wait/video.mp4" ] && ok "social-media: the waiting post keeps its video" || bad "social-media: the waiting post keeps its video"
+out="$("$ROOT/bin/ck-social-render" clean "$SR/_ck-social/posts/2026-01-02-wait" 2>&1)"
+has "ck-social-render clean: removes the rendered files" "removed" "$out"
+[ ! -e "$SR/_ck-social/posts/2026-01-02-wait/cover.png" ] && [ -f "$SR/_ck-social/posts/2026-01-02-wait/video.html" ] \
+  && ok "ck-social-render clean: the scene file stays" || bad "ck-social-render clean: the scene file stays"
+has "ck-social-render clean: a folder with no scene file is refused" "not a post folder" "$("$ROOT/bin/ck-social-render" clean "$WORK" 2>&1)"
+
 echo
 echo "smoke: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
