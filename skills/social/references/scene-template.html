@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<!-- ck-tools:social scene template. Contract: references/video.md. Copy it next to the post, then
+     replace the <section class="scene"> blocks; keep the script, the brand and the progress bar. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Scene</title>
+<style>
+  :root {
+    --bg: #0e1116; --ink: #f3f1ec; --muted: #9aa3b2;
+    --accent: #e8875b; --accent2: #7cc4b4; --card: #1b212c; --line: #2a3240;
+    --bad: #e06c6c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1080px; overflow: hidden; background: var(--bg); }
+  body { font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1080px; height: 1080px; overflow: hidden;
+    background: radial-gradient(1200px 800px at 80% -10%, #1d2633 0%, var(--bg) 60%); }
+  .grid { position: absolute; inset: 0; opacity: .25;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 60px 60px; mask-image: radial-gradient(700px 700px at 50% 50%, #000 30%, transparent 80%); }
+  .scene { position: absolute; inset: 0; padding: 110px 100px; display: flex; flex-direction: column; justify-content: center; }
+  .el { will-change: opacity, transform; }
+  .brand { position: absolute; left: 100px; bottom: 60px; font-size: 22px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .brand b { color: var(--accent); font-weight: 700; }
+  .progress { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--accent); }
+
+  h1 { font-size: 86px; line-height: 1.04; font-weight: 800; letter-spacing: -.02em; }
+  h2 { font-size: 64px; line-height: 1.08; font-weight: 800; letter-spacing: -.015em; }
+  .lead { font-size: 40px; line-height: 1.3; color: var(--muted); font-weight: 500; }
+  .accent { color: var(--accent); } .teal { color: var(--accent2); } .bad { color: var(--bad); }
+  .kicker { font-size: 26px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin-bottom: 28px; }
+
+  .checks { display: flex; flex-direction: column; gap: 26px; margin-top: 10px; }
+  .check { font-size: 58px; font-weight: 700; display: flex; align-items: center; gap: 28px; }
+  .check .b { width: 72px; height: 72px; border-radius: 18px; display: grid; place-items: center; font-size: 44px; background: #17302b; color: var(--accent2); border: 2px solid #2b5249; }
+
+  .drift { margin-top: 56px; }
+  .drift text { font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; font-weight: 700; }
+
+  ul.points { list-style: none; display: flex; flex-direction: column; gap: 30px; margin-top: 16px; }
+  ul.points li { font-size: 40px; line-height: 1.3; color: #d5d9e0; padding-left: 56px; position: relative; }
+  ul.points li::before { content: "→"; position: absolute; left: 0; top: 0; color: var(--accent2); font-weight: 800; }
+
+  .quote { font-size: 84px; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; }
+  .cta { margin-top: 56px; font-size: 40px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="grid"></div>
+
+  <!-- 1: the setup -->
+  <section class="scene" data-in="0" data-out="5">
+    <div class="kicker el" data-d="-1">Il y a quelques mois</div>
+    <div class="checks">
+      <div class="check el" data-d="-1"><div class="b">✓</div>Le code était propre.</div>
+      <div class="check el" data-d="1.6"><div class="b">✓</div>Les tests passaient.</div>
+    </div>
+  </section>
+
+  <!-- 2: the twist -->
+  <section class="scene" data-in="5" data-out="10.5">
+    <h1 class="el" data-d="0.2">Et pourtant, <span class="bad">c'était faux.</span></h1>
+    <p class="lead el" data-d="1.4" style="margin-top:44px">L'IA avait ignoré l'architecture décidée <span style="color:var(--ink)">deux semaines plus tôt.</span></p>
+    <p class="lead el" data-d="2.8" style="margin-top:24px">Elle ne la connaissait simplement pas.</p>
+  </section>
+
+  <!-- 3: drift -->
+  <section class="scene" data-in="10.5" data-out="17.5">
+    <div class="kicker el" data-d="0.2">Le vrai problème</div>
+    <h2 class="el" data-d="0.4">Ce n'est pas la vitesse.<br>C'est la <span class="accent">dérive.</span></h2>
+    <svg class="drift el" data-d="0.9" viewBox="0 0 880 320" width="880" height="320">
+      <line x1="20" y1="230" x2="860" y2="230" stroke="#7cc4b4" stroke-width="8" stroke-linecap="round"
+            data-draw="1.0" data-len="840" stroke-dasharray="840"/>
+      <text x="20" y="290" fill="#7cc4b4" font-size="30">Conception</text>
+      <path d="M20 230 C 260 228, 420 200, 560 150 S 800 40, 860 30" fill="none" stroke="#e8875b" stroke-width="8"
+            stroke-linecap="round" data-draw="1.6" data-len="920" stroke-dasharray="920"/>
+      <g class="dot" data-t="2.2"><circle cx="260" cy="225" r="13" fill="#e8875b"/><text x="230" y="185" fill="#9aa3b2" font-size="24">prompt</text></g>
+      <g class="dot" data-t="2.8"><circle cx="560" cy="150" r="13" fill="#e8875b"/><text x="530" y="112" fill="#9aa3b2" font-size="24">prompt</text></g>
+      <g class="dot" data-t="3.4"><circle cx="800" cy="52" r="13" fill="#e8875b"/><text x="650" y="40" fill="#9aa3b2" font-size="24">prompt</text></g>
+      <text x="700" y="120" fill="#e8875b" font-size="30" class="dot" data-t="3.6">Code</text>
+    </svg>
+  </section>
+
+  <!-- 4: the method -->
+  <section class="scene" data-in="17.5" data-out="25.5">
+    <div class="kicker el" data-d="0.2">Alors j'ai changé de méthode</div>
+    <ul class="points">
+      <li class="el" data-d="0.6">La conception est écrite, <span style="color:var(--ink)">avant le code</span></li>
+      <li class="el" data-d="1.6">Chaque tâche part de cette conception</li>
+      <li class="el" data-d="2.6">Chaque tâche commence par <span class="teal">un test qui échoue</span></li>
+      <li class="el" data-d="3.6">Une revue isolée vérifie le résultat</li>
+    </ul>
+  </section>
+
+  <!-- 5: the rule -->
+  <section class="scene" data-in="25.5" data-out="30.5">
+    <div class="kicker el" data-d="0.2">CK Claude Plugins</div>
+    <p class="quote el" data-d="0.5">L'IA écrit le code.</p>
+    <p class="quote el" data-d="1.5"><span class="accent">La conception décide.</span></p>
+  </section>
+
+  <!-- 6: question -->
+  <section class="scene" data-in="30.5" data-out="36" data-hold="1">
+    <h2 class="el" data-d="0.2">Et vous, comment gardez-vous l'IA <span class="teal">alignée avec votre architecture ?</span></h2>
+    <p class="cta el" data-d="1.2">Dites-le-moi en commentaire 👇</p>
+  </section>
+
+  <div class="brand">CK <b>Claude Plugins</b></div>
+  <div class="progress" id="progress"></div>
+</div>
+
+<script>
+  const DURATION = 36;
+  const FADE = 0.55;
+  const ease = x => 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3);
+  const scenes = [...document.querySelectorAll('.scene')];
+
+  window.render = function (t) {
+    for (const s of scenes) {
+      const tin = +s.dataset.in, tout = +s.dataset.out, hold = s.dataset.hold === '1';
+      const visible = t >= tin - 0.01 && t < tout;
+      s.style.display = visible ? 'flex' : 'none';
+      if (!visible) continue;
+      const exitP = hold ? 0 : ease((t - (tout - FADE)) / FADE);
+      s.style.opacity = 1 - exitP;
+      s.style.transform = `translateY(${-24 * exitP}px)`;
+      for (const el of s.querySelectorAll('.el')) {
+        const p = ease((t - tin - +el.dataset.d) / FADE);
+        el.style.opacity = p;
+        el.style.transform = `translateY(${(1 - p) * 34}px)`;
+      }
+      for (const el of s.querySelectorAll('[data-draw]')) {
+        const p = ease((t - tin - +el.dataset.draw) / 2.2);
+        el.style.strokeDashoffset = (+el.dataset.len) * (1 - p);
+      }
+      for (const el of s.querySelectorAll('.dot')) {
+        el.style.opacity = ease((t - tin - +el.dataset.t) / 0.4);
+      }
+    }
+    document.getElementById('progress').style.width = (100 * Math.min(t / DURATION, 1)) + '%';
+  };
+  window.DURATION = DURATION;
+  if (!location.search.includes('capture')) {
+    const t0 = performance.now();
+    (function loop() { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })();
+  } else { render(0); }
+</script>
+</body>
+</html>

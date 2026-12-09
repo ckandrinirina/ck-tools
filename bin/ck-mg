@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# ck-mg — the local copy of the open Malagasy library (github.com/ckandrinirina/malagasy-library,
+# CC BY-SA 4.0): look words up, record what was learned, and sync it with GitHub.
+#
+# Usage:
+#   ck-mg path                       print the library folder
+#   ck-mg sync                       clone it if missing, else pull (fast-forward only)
+#   ck-mg lookup <word>…             every dictionary, glossary and rule line that holds a word
+#   ck-mg add-term <file> <mg> <en> <fr> <domain> <note> <source>
+#                                    append one row to dictionary/<file>.tsv (status: learned);
+#                                    refused when the same Malagasy term is already in that file
+#   ck-mg log <before> <after> <why> append one correction to corrections/YYYY-MM.tsv
+#   ck-mg pending                    what is learned but not yet pushed (git status + diff stat)
+#   ck-mg push <message>             commit everything learned and push it
+#
+# The folder is CK_MALAGASY_LIB, else ~/.ck/malagasy-library. CK_MALAGASY_REPO overrides the
+# remote (default https://github.com/ckandrinirina/malagasy-library.git). Tabs and newlines in
+# a field are replaced by spaces so one row is always one line.
+set -euo pipefail
+
+LIB="${CK_MALAGASY_LIB:-$HOME/.ck/malagasy-library}"
+REPO="${CK_MALAGASY_REPO:-https://github.com/ckandrinirina/malagasy-library.git}"
+HEADER=$'mg\ten\tfr\tdomain\tnote\tsource\tstatus\tadded'
+
+die() { echo "ck-mg: $*" >&2; exit 1; }
+clean() { printf '%s' "$1" | tr '\t\r\n' '   ' | sed 's/  */ /g; s/^ //; s/ $//'; }
+need_lib() { [ -d "$LIB/.git" ] || die "no library at $LIB — run: ck-mg sync"; }
+
+cmd="${1:-}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  path) echo "$LIB" ;;
+
+  sync)
+    if [ -d "$LIB/.git" ]; then
+      git -C "$LIB" pull --ff-only --quiet && echo "pulled $LIB"
+    else
+      mkdir -p "$(dirname "$LIB")"
+      git clone --quiet "$REPO" "$LIB" && echo "cloned $REPO → $LIB"
+    fi ;;
+
+  lookup)
+    need_lib; [ $# -ge 1 ] || die "lookup needs a word"
+    for w in "$@"; do
+      echo "== $w"
+      grep -rniF --include='*.tsv' --include='*.md' -- "$w" \
+        "$LIB/dictionary" "$LIB/glossary-tech" "$LIB/rules" 2>/dev/null \
+        | sed "s|^$LIB/||" | head -40 || true
+    done ;;
+
+  add-term)
+    need_lib; [ $# -eq 7 ] || die "add-term needs: <file> <mg> <en> <fr> <domain> <note> <source>"
+    file="$1"; shift
+    case "$file" in *[!a-z0-9-]*|'') die "file name must be lowercase letters, digits, hyphens";; esac
+    f="$LIB/dictionary/$file.tsv"; mkdir -p "$LIB/dictionary"
+    [ -s "$f" ] || printf '%s\n' "$HEADER" >"$f"
+    mg="$(clean "$1")"; [ -n "$mg" ] || die "empty Malagasy term"
+    if cut -f1 "$f" | grep -qixF -- "$mg"; then die "'$mg' is already in dictionary/$file.tsv — edit that row instead"; fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\tlearned\t%s\n' "$mg" "$(clean "$2")" "$(clean "$3")" \
+      "$(clean "$4")" "$(clean "$5")" "$(clean "$6")" "$(date +%F)" >>"$f"
+    echo "added '$mg' → dictionary/$file.tsv" ;;
+
+  log)
+    need_lib; [ $# -eq 3 ] || die "log needs: <before> <after> <why>"
+    f="$LIB/corrections/$(date +%Y-%m).tsv"; mkdir -p "$LIB/corrections"
+    [ -s "$f" ] || printf 'before\tafter\twhy\tdate\n' >"$f"
+    printf '%s\t%s\t%s\t%s\n' "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(date +%F)" >>"$f"
+    echo "logged → corrections/$(date +%Y-%m).tsv" ;;
+
+  pending)
+    need_lib
+    git -C "$LIB" status --short
+    git -C "$LIB" diff --stat ;;
+
+  push)
+    need_lib; [ $# -ge 1 ] || die "push needs a commit message"
+    git -C "$LIB" add -A
+    if git -C "$LIB" diff --cached --quiet; then echo "nothing to push"; exit 0; fi
+    git -C "$LIB" commit --quiet -m "$*"
+    git -C "$LIB" pull --rebase --quiet
+    git -C "$LIB" push --quiet && echo "pushed: $*" ;;
+
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || exit 2 ;;
+esac

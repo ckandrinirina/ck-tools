@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# ck-social-render — turn a post's HTML scene file into a cover image or a video.
+#
+# Usage:
+#   ck-social-render png <scene.html> <out.png> [--at <seconds>] [--size WxH]
+#   ck-social-render mp4 <scene.html> <out.mp4> [--size WxH] [--fps N]
+#
+# The scene file follows the contract in skills/social/references/video.md: it defines
+# window.render(t) and window.DURATION, and stays still when loaded with ?capture.
+# png without --at captures the page as it loads (a poster file); with --at, the frame at t.
+# Size defaults to 1080x1080 (square); 1080x1920 for vertical networks.
+# Needs node and ffmpeg. playwright-core is installed once under ~/.ck/social-render;
+# the browser is the installed Google Chrome, else Playwright's own Chromium.
+set -euo pipefail
+
+die() { echo "ck-social-render: $*" >&2; exit 1; }
+[ $# -ge 3 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+mode="$1" html="$2" out="$3"; shift 3
+case "$mode" in png|mp4) ;; *) die "mode must be png or mp4";; esac
+[ -f "$html" ] || die "no such file: $html"
+command -v node >/dev/null || die "node is not installed"
+[ "$mode" = png ] || command -v ffmpeg >/dev/null || die "ffmpeg is not installed (brew install ffmpeg)"
+
+at="" size="1080x1080" fps=30
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --at) at="$2"; shift 2 ;;
+    --size) size="$2"; shift 2 ;;
+    --fps) fps="$2"; shift 2 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+case "$size" in [0-9]*x[0-9]*) ;; *) die "--size must be WxH";; esac
+
+DEPS="$HOME/.ck/social-render"
+if [ ! -d "$DEPS/node_modules/playwright-core" ]; then
+  mkdir -p "$DEPS"
+  (cd "$DEPS" && { [ -f package.json ] || npm init -y >/dev/null; } && npm i --silent playwright-core@1 >/dev/null) \
+    || die "could not install playwright-core into $DEPS"
+fi
+
+abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$PWD" "$(basename "$1")"); }
+mkdir -p "$(dirname "$out")"
+HTML="$(abs "$html")" OUT="$(abs "$out")" MODE="$mode" AT="$at" SIZE="$size" FPS="$fps" \
+NODE_PATH="$DEPS/node_modules" node - <<'JS'
+const { chromium } = require('playwright-core');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { HTML, OUT, MODE, AT, SIZE, FPS } = process.env;
+const [w, h] = SIZE.split('x').map(Number);
+(async () => {
+  let b;
+  try { b = await chromium.launch({ channel: 'chrome' }); }
+  catch { try { b = await chromium.launch(); }
+    catch { console.error('ck-social-render: no browser — install Google Chrome or run: npx -y playwright install chromium'); process.exit(1); } }
+  const p = await b.newPage({ viewport: { width: w, height: h } });
+  await p.goto('file://' + HTML + '?capture');
+  await p.evaluate(() => document.fonts.ready);
+  if (MODE === 'png') {
+    if (AT !== '') await p.evaluate(t => window.render && window.render(t), Number(AT));
+    await p.screenshot({ path: OUT });
+  } else {
+    const D = await p.evaluate(() => window.DURATION);
+    if (!D) { console.error('ck-social-render: the scene defines no window.DURATION'); process.exit(1); }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ck-social-'));
+    const fps = Number(FPS);
+    for (let i = 0; i < Math.round(D * fps); i++) {
+      await p.evaluate(t => window.render(t), i / fps);
+      await p.screenshot({ path: `${dir}/f${String(i).padStart(5, '0')}.png` });
+    }
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', `${dir}/f%05d.png`,
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', OUT]);
+    fs.rmSync(dir, { recursive: true });
+  }
+  await b.close();
+  console.log('wrote ' + OUT);
+})();
+JS

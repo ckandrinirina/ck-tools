@@ -281,6 +281,28 @@ lacks "unity: a project with a lock file is not offered" "uroots/open" "$(UD sca
 has "unity: Editors are never removed" "unity-editors — unknown key, skipped" "$out"
 [ -d "$WORK/hub/6000.0.1f1" ] && ok "unity: the unused Editor is still installed" || bad "unity: the unused Editor is still installed"
 
+# ---- ck-mg (Malagasy library) ----------------------------------------------------------
+# A local bare repo stands in for GitHub.
+gitq init -q --bare "$WORK/mg-remote.git"
+gitq clone -q "$WORK/mg-remote.git" "$WORK/mg-seed" 2>/dev/null
+mkdir -p "$WORK/mg-seed/rules" && echo "# rules" >"$WORK/mg-seed/rules/style.md"
+gitq -C "$WORK/mg-seed" add -A && gitq -C "$WORK/mg-seed" commit -qm init && gitq -C "$WORK/mg-seed" push -q origin HEAD:main 2>/dev/null
+git --git-dir="$WORK/mg-remote.git" symbolic-ref HEAD refs/heads/main
+MG() { env CK_MALAGASY_LIB="$WORK/mglib" CK_MALAGASY_REPO="$WORK/mg-remote.git" \
+  GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t "$ROOT/bin/ck-mg" "$@"; }
+has "ck-mg: lookup before sync asks for sync" "run: ck-mg sync" "$(MG lookup teny 2>&1)"
+has "ck-mg: sync clones" "cloned" "$(MG sync 2>&1)"
+has "ck-mg: add-term" "added 'rindrambaiko'" "$(MG add-term tech rindrambaiko software logiciel tech "a	tab" user 2>&1)"
+eq "ck-mg: one row is one line, tab in a field flattened" "2" "$(wc -l <"$WORK/mglib/dictionary/tech.tsv" | tr -d ' ')"
+has "ck-mg: a duplicate term is refused" "already in dictionary/tech.tsv" "$(MG add-term tech Rindrambaiko x y tech z user 2>&1)"
+has "ck-mg: a bad file name is refused" "lowercase" "$(MG add-term ../x a b c d e f 2>&1)"
+has "ck-mg: lookup finds the term" "dictionary/tech.tsv" "$(MG lookup rindrambaiko 2>&1)"
+has "ck-mg: log" "logged" "$(MG log 'teny taloha' 'teny vaovao' 'word order' 2>&1)"
+has "ck-mg: pending lists new files" "dictionary/" "$(MG pending 2>&1)"
+has "ck-mg: push" "pushed: learn" "$(MG push 'learn: test' 2>&1)"
+has "ck-mg: the remote has the row" "rindrambaiko" "$(git --git-dir="$WORK/mg-remote.git" show main:dictionary/tech.tsv 2>&1)"
+has "ck-mg: nothing left to push" "nothing to push" "$(MG push 'again' 2>&1)"
+
 echo
 echo "smoke: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
