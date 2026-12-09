@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.3.0] — 2026-12-09 (LTS)
+
+Long-term-support release: the marketplace-wide clean-up of what every session and every run pays for. No behaviour change beyond what is listed.
+
+### Added
+- **social**: rendered media no longer piles up. `ck-social-render clean <post folder>` deletes a post's `video.mp4`, `cover.png` and frame images, and the skill runs it unasked once the post is published on its last planned network; the scene file `video.html` stays, so one render call rebuilds them.
+- **disk-clean**: new `social-media` row — the rendered media of `_ck-social` posts whose every calendar row is `published`, and frame folders a killed render left in the temp folder.
+
+### Changed
+- **all skills and agents**: every description is now 250 characters or fewer (5,761 → 3,599 characters in total across the listed skills). Descriptions load into every session, and past Claude Code's listing budget they are dropped altogether, which stops a skill from starting on a plain-language request. The triggers stay; the argument lists moved out, since `argument-hint` already carries them.
+- **dependency-upgrade**: 2 KB lighter per run — the duplicated file list and the quick-reference table are gone, and each reference is read only at the step that needs it.
+
+### Fixed
+- **social**: `ck-social-render` removes its frame folder when ffmpeg fails or the run is interrupted (it did so only on success), and sweeps frame folders older than a day that a killed run left behind.
+- **dependency-upgrade**: the edit-routing rule named one private project's repositories and subagents. It now reads the routing from the project's own `CLAUDE.md`, for any project.
+
 ## [3.2.0] — 2026-12-09
 
 ### Added
