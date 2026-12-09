@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.4.0] — 2026-12-09
+
+### Added
+- **spec**: a conversational step before `architect` — it confirms the problem and users first, suggests what you have not thought of (table stakes, differentiators, risks, simplifications, edge paths) for you to pick, cuts the first version to size, and writes `docs/spec.md` with no stack or code, then hands it to `/ck-tools:architect docs/spec.md`.
+
+### Changed
+- **architect**: a `docs/spec.md` with no `docs/architecture.md` is now taken as settled input (spec-first) — no product questions, only the technical gaps, and the spec is edited only where the readiness audit fails. The spec template gains an optional `Constraints` line that binds the stack choice; `spec-template.md` and `readiness.md` move to the plugin-wide `references/` so both skills share one copy.
+
 ## [3.3.1] — 2026-12-09
 
 ### Changed
