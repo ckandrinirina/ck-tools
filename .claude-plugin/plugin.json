@@ -3,7 +3,7 @@
   "name": "ck-tools",
   "displayName": "CK Tools",
   "description": "Optional toolkit for Claude Code: utility skills for dependency upgrades, audits, snapshots and other repo-level chores, plus a band above the prompt with a status row (branch, diff, model, context, session time) your weekly plan limit and pace, and a warning when disk space runs short. Designed to coexist with ck-code without overlapping its spec-driven workflow.",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "author": {
     "name": "ckandrinirina",
     "email": "ckandrinirina@gmail.com"
@@ -21,7 +21,10 @@
     "repo-utilities",
     "usage",
     "rate-limit",
-    "disk-space"
+    "disk-space",
+    "social-media",
+    "linkedin",
+    "malagasy"
   ],
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
