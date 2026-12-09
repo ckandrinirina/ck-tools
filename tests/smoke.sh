@@ -62,7 +62,7 @@ echo "=== ck-disk worktrees ==="
 R="$WORK/roots/repo"; mkdir -p "$R" && cd "$R" && git init -q -b main . && echo a >a && printf 'node_modules/\n.env\n' >.gitignore && gitq add a .gitignore && gitq commit -qm init
 # a finished worktree: its branch has a commit of its own, and that commit landed in main
 mkdone() { gitq worktree add -q "$WORK/roots/wt-$1" -b "$1" && echo "$1" >"$WORK/roots/wt-$1/$1.txt" && gitq -C "$WORK/roots/wt-$1" add "$1.txt" && gitq -C "$WORK/roots/wt-$1" commit -qm "$1" && gitq -C "$R" merge -q --ff-only "$1"; }
-mkdone done; mkdone busy
+mkdone 'done'; mkdone busy
 # fast-forwarded onto main without a commit of its own: not finished work
 gitq -C "$R" branch -q ffonly "$(git -C "$R" rev-parse HEAD~1)" && gitq -C "$R" worktree add -q "$WORK/roots/wt-ffonly" ffonly && gitq -C "$WORK/roots/wt-ffonly" merge -q --ff-only main
 # finished, but holding a non-rebuildable ignored file; its node_modules alone would not block
@@ -306,9 +306,8 @@ has "ck-mg: nothing left to push" "nothing to push" "$(MG push 'again' 2>&1)"
 # ---- social: rendered media is removed once a post is published -----------------------------
 SR="$WORK/roots/soc"; mkdir -p "$SR/_ck-social/posts/2026-01-01-done" "$SR/_ck-social/posts/2026-01-02-wait" "$SR/_ck-social/posts/2026-01-03-two"
 gitq init -q "$SR"
-for d in done wait two; do
-  P="$SR/_ck-social/posts/2026-01-0$( [ $d = done ] && echo 1 || { [ $d = wait ] && echo 2 || echo 3; } )-$d"
-  echo '<html></html>' >"$P/video.html"; head -c 30000 /dev/zero >"$P/video.mp4"; echo x >"$P/cover.png"; echo y >"$P/post.linkedin.fr.md"
+for P in "$SR"/_ck-social/posts/*/; do
+  echo '<html></html>' >"${P}video.html"; head -c 30000 /dev/zero >"${P}video.mp4"; echo x >"${P}cover.png"; echo y >"${P}post.linkedin.fr.md"
 done
 cat >"$SR/_ck-social/CALENDAR.md" <<'EOF'
 | Date | Campaign | Network | Lang | Topic | Status | Folder |

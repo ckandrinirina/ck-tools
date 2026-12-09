@@ -676,6 +676,7 @@ EOM
   d="$HOME/.claude/projects"
   [ ! -d "$d" ] || row claude-history "$(kb_of "$d")" "all Claude Code tasks (transcripts) — the total; ck-disk sessions lists each one"
   for v in orphan old; do
+    # shellcheck disable=SC2046  # word splitting is the point: the fields become $1 $2
     set -- $(claude_py sum "$v"); [ "${1:-0}" != 0 ] || continue
     if [ "$v" = orphan ]; then row claude-orphans "$2" "$1 Claude Code task(s) whose project folder is gone — memory/ kept"
     else row claude-old "$2" "$1 Claude Code task(s) idle for more than ${CK_DISK_CLAUDE_DAYS:-30} days — memory/ kept"; fi
@@ -846,6 +847,7 @@ EOF
       say "plugin-cache — freed $(human "$kb0")" ;;
     claude-orphans|claude-old)
       has python3 || { say "$key — python3 not found, skipped"; return; }
+      # shellcheck disable=SC2046  # word splitting is the point: the fields become $1 $2
       set -- $(claude_py delete "$([ "$key" = claude-old ] && echo old || echo orphan)")
       say "$key — removed ${2:-0} task(s), $(human "${3:-0}")$([ "${4:-0}" = 0 ] || echo ", $4 failed")" ;;
     claude-temp|claude-side|claude-versions)
