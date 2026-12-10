@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/smoke.sh — drives ck-tools' shell scripts (bin/ck-disk, bin/ck-tools-report,
-# scripts/format.sh) against throwaway repositories. Docker is a generated stub that answers
+# bin/ck-guide-render, scripts/format.sh) against throwaway repositories. Docker is a generated stub that answers
 # from files, so no daemon is ever touched.
 # Bash 3.2, no deps beyond git, awk, sed.
 
@@ -480,6 +480,50 @@ if command -v node >/dev/null 2>&1; then
   [ ! -e "$DR/_ck-demo/2026-06-01-0900" ] && ok "ck-demo clean: the folder is gone" || bad "ck-demo clean: the folder is gone"
 else
   echo "skip    ck-demo: node is not installed"
+fi
+
+# ---- guide-pdf: the page checks and the preview folder ----------------------------------------
+GR="$ROOT/bin/ck-guide-render"
+has "ck-guide-render: a missing file is named" "no such file" "$("$GR" "$WORK/none.html" "$WORK/g.pdf" 2>&1)"
+echo x >"$WORK/g.html"
+has "ck-guide-render: an output that is not a PDF is refused" "must end in .pdf" "$("$GR" "$WORK/g.html" "$WORK/g.txt" 2>&1)"
+mkdir -p "$WORK/ck-guide.abcdef" "$WORK/ck-guide.ghijkl"; : >"$WORK/ck-guide.ghijkl/.ck-guide"
+has "ck-guide-render clean: a folder it did not make is refused" "nothing removed" "$("$GR" clean "$WORK/ck-guide.abcdef" 2>&1)"
+[ -d "$WORK/ck-guide.abcdef" ] && ok "ck-guide-render clean: and it is still there" || bad "ck-guide-render clean: and it is still there"
+has "ck-guide-render clean: its own folder is removed" "removed" "$("$GR" clean "$WORK/ck-guide.ghijkl" 2>&1)"
+[ ! -e "$WORK/ck-guide.ghijkl" ] && ok "ck-guide-render clean: the folder is gone" || bad "ck-guide-render clean: the folder is gone"
+# The browser checks run where playwright-core is already installed; a test never downloads it.
+if command -v node >/dev/null 2>&1 && [ -d "$HOME/.ck/social-render/node_modules/playwright-core" ]; then
+  out="$("$GR" "$ROOT/skills/guide-pdf/references/guide-template.html" "$WORK/g.pdf" --previews "$WORK/prev" 2>&1)"; rc=$?
+  eq "ck-guide-render: the template passes its own checks" 0 "$rc"
+  has "ck-guide-render: and is exported, one sheet per page" "g.pdf (9 pages" "$out"
+  [ "$(head -c 5 "$WORK/g.pdf" 2>/dev/null)" = "%PDF-" ] && ok "ck-guide-render: the file is a PDF" || bad "ck-guide-render: the file is a PDF"
+  eq "ck-guide-render: one preview per page" 9 "$(find "$WORK/prev" -name 'page-*.png' | grep -c .)"
+  cat >"$WORK/broken.html" <<'EOF'
+<!doctype html><meta charset="utf-8"><style>@page{size:297mm 210mm;margin:0}*{margin:0}
+.page{position:relative;width:297mm;height:210mm;overflow:hidden;break-after:page;font-size:16px}.page:last-of-type{break-after:auto}.page *{position:absolute}</style>
+<section class="page"><p style="left:1080px;top:40px;white-space:nowrap">past the edge</p>
+<div class="card" style="left:40px;top:100px;width:60px;height:24px;background:#eee"><p style="white-space:nowrap">wider than its card</p></div>
+<p style="left:40px;top:200px">first label</p><p style="left:50px;top:204px">second label</p>
+<p style="left:40px;top:300px;font-size:7px">tiny words</p><p style="left:400px;top:400px">« Je viens »</p><p style="left:40px;top:400px">{{title}}</p>
+<i data-from="a" data-to="nowhere"></i><img src="https://example.invalid/x.png" style="left:40px;top:500px" width="20" height="20"></section>
+<section class="page"></section>
+EOF
+  out="$("$GR" "$WORK/broken.html" "$WORK/broken.pdf" --previews "$WORK/prev" 2>&1)"; rc=$?
+  eq "ck-guide-render: a broken guide fails" 1 "$rc"
+  for want in 'text outside the page: "past the edge"' 'runs out of its box .card' 'text on text: "first label"' 'text under 10 px' 'unfilled placeholder' 'plain space that can break a line' 'no element with id a, nowhere' 'page 2: the page has no text' 'outside the guide: https://example.invalid/x.png'; do
+    has "ck-guide-render: reports — $want" "$want" "$out"
+  done
+  [ ! -e "$WORK/broken.pdf" ] && ok "ck-guide-render: and no PDF is written" || bad "ck-guide-render: and no PDF is written"
+  eq "ck-guide-render: previews of an older run are dropped" 2 "$(find "$WORK/prev" -name 'page-*.png' | grep -c .)"
+  # An arrow drawn across a label between its two ends.
+  sed -n '/<script>/,/<\/script>/p' "$ROOT/skills/guide-pdf/references/guide-template.html" >"$WORK/arrows.js"
+  { echo '<!doctype html><meta charset="utf-8"><style>@page{size:297mm 210mm;margin:0}*{margin:0}.page{position:relative;width:297mm;height:210mm;overflow:hidden}.page p{position:absolute;top:200px}.arrows{position:absolute;inset:0;width:100%;height:100%}</style>'
+    echo '<section class="page"><p id="a" style="left:40px">start</p><p style="left:300px">in the way</p><p id="b" style="left:700px">end</p><i data-from="a" data-to="b"></i></section>'
+    cat "$WORK/arrows.js"; } >"$WORK/cross.html"
+  has "ck-guide-render: an arrow over text is reported" 'arrow a → b crosses text: "in the way"' "$("$GR" "$WORK/cross.html" "$WORK/cross.pdf" --previews "$WORK/prev" 2>&1)"
+else
+  echo "skip    ck-guide-render page checks: node or playwright-core is not installed"
 fi
 
 echo

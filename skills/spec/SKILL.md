@@ -139,6 +139,7 @@ Next — the architecture:
 ```
 
 A UI product → one more line: `/ck-tools:design-brief docs/spec.md` for a Claude Design link.
+Always a last line: `/ck-tools:guide-pdf docs/spec.md` for an illustrated PDF anyone can read.
 
 ## RULES
 

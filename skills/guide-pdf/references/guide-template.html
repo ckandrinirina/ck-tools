@@ -1,0 +1,357 @@
+<!doctype html>
+<!-- Guide template: the sample content (Toolshare) shows every page type once. Keep the <style>,
+     the symbols and the arrow script; replace each <section>. Rules: pages.md beside this file. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="guide-source" content="docs/spec.md">
+<title>Toolshare: how it works</title>
+<style>
+  @page { size: 297mm 210mm; margin: 0 }
+  :root {
+    --ink: #17212b; --muted: #55626f; --line: #d5dce3; --soft: #f3f6f8; --paper: #fff;
+    /* One colour per role, the same on every page. c = strong, t = tint. */
+    --r1: #0b6e8f; --r1t: #dcf0f6;
+    --r2: #b4480f; --r2t: #fdeadd;
+    --r3: #5b3fa8; --r3t: #ebe6f8;
+    --r4: #2b7a3d; --r4t: #e0f2e4;
+    --r5: #a3275f; --r5t: #fae3ee;
+    --bad: #b3261e; --badt: #fbe6e4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  body { font: 18px/1.42 "Avenir Next", "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #c9d1d8 }
+  .page { position: relative; width: 297mm; height: 210mm; padding: 13mm 16mm 15mm; background: var(--paper); overflow: hidden; break-after: page; display: flex; flex-direction: column }
+  .page:last-of-type { break-after: auto }
+  @media screen { .page { margin: 16px auto } }
+  @media print { body { background: none } }
+  h1 { font-size: 64px; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance }
+  h2 { font-size: 38px; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance }
+  h3 { font-size: 20px; line-height: 1.25 }
+  .lead { font-size: 20px; color: var(--muted); margin-top: 6px; max-width: 210mm; text-wrap: pretty }
+  .body { flex: 1; min-height: 0; margin-top: 20px; display: flex; flex-direction: column; justify-content: center }
+  .foot { position: absolute; left: 16mm; right: 16mm; bottom: 7mm; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted) }
+  .note { font-size: 15px; color: var(--muted) }
+  svg { display: block }
+  .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+
+  /* Role colours: put r1 … r5 on any element, its children follow. */
+  .r1 { --c: var(--r1); --t: var(--r1t) } .r2 { --c: var(--r2); --t: var(--r2t) } .r3 { --c: var(--r3); --t: var(--r3t) }
+  .r4 { --c: var(--r4); --t: var(--r4t) } .r5 { --c: var(--r5); --t: var(--r5t) } .bad { --c: var(--bad); --t: var(--badt) }
+  .who { color: var(--c); font-weight: 700 }
+  .person { color: var(--c) }
+  .icon { width: 36px; height: 36px; color: var(--c, var(--ink)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+
+  /* eg = an example amount or name · assumed = a default nobody confirmed yet. Translate both words. */
+  .eg, .assumed { display: inline-block; font-size: 13px; line-height: 1.3; padding: 1px 7px; border-radius: 9px; white-space: nowrap; vertical-align: 1px }
+  .eg { background: #fff3c4; color: #5c4700 }
+  .assumed { border: 1px dashed var(--muted); color: var(--muted) }
+
+  .card { background: var(--t, var(--soft)); border-radius: 12px; padding: 16px 18px }
+  .cols { display: grid; gap: 22px }
+  .c2 { grid-template-columns: 1fr 1fr } .c3 { grid-template-columns: repeat(3, 1fr) } .c4 { grid-template-columns: repeat(4, 1fr) }
+
+  /* Numbered journey, up to 4 a row; the gaps leave room for the arrows. */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 46px 44px }
+  .step { background: var(--t, var(--soft)); border-radius: 12px; padding: 16px 16px 14px; min-height: 212px }
+  .step .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px }
+  .num { width: 32px; height: 32px; border-radius: 50%; background: var(--c, var(--ink)); color: #fff; font-weight: 700; font-size: 16px; flex: none; display: grid; place-items: center }
+  .step p { font-size: 17px; line-height: 1.35; margin-top: 3px }
+
+  /* Mockups */
+  .phone { width: 268px; min-height: 400px; position: relative; border: 7px solid var(--ink); border-radius: 28px; background: #fff; overflow: hidden; flex: none }
+  .desktop { border: 2px solid var(--ink); border-radius: 10px; background: #fff; overflow: hidden }
+  .desktop .chrome { height: 20px; background: var(--ink); display: flex; gap: 5px; align-items: center; padding-left: 9px }
+  .desktop .chrome i { width: 7px; height: 7px; border-radius: 50%; background: #8b98a5 }
+  .bar { background: var(--c, var(--ink)); color: #fff; font-weight: 700; font-size: 17px; padding: 13px 16px }
+  .ui { padding: 12px 14px 14px; display: grid; gap: 11px; font-size: 15px; line-height: 1.35 }
+  /* The number of a callout, on the part of the mockup it talks about. */
+  .ui .num { width: 24px; height: 24px; font-size: 13px; margin-left: auto; background: var(--ink) }
+  .points .num { background: var(--ink) }
+  .item { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 9px }
+  .item .icon { width: 26px; height: 26px; flex: none }
+  .btn { background: var(--c); color: #fff; text-align: center; font-weight: 700; border-radius: 9px; padding: 8px }
+  .btn.off { background: #fff; color: var(--c); border: 1.5px solid var(--c) }
+  .ui table { width: 100%; border-collapse: collapse } .ui td, .ui th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line) }
+  .points { display: grid; gap: 20px; list-style: none }
+  .points li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start }
+
+  /* Who sees what */
+  .matrix { width: 100%; border-collapse: collapse; font-size: 19px }
+  .matrix th, .matrix td { padding: 18px 14px; border-bottom: 1px solid var(--line); text-align: center }
+  .matrix th:first-child, .matrix td:first-child { text-align: left }
+  .matrix thead th { color: var(--c); border-bottom: 2px solid var(--ink) }
+  .yes { color: var(--c); font-weight: 700 } .no { color: var(--muted) }
+
+  /* One small flow per problem: three boxes in a row */
+  .case { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 48px; align-items: stretch }
+  .case > div { background: var(--t, var(--soft)); border-radius: 12px; padding: 18px; min-height: 112px; display: flex; gap: 14px; align-items: center; font-size: 18px; line-height: 1.35 }
+  .case .icon { flex: none }
+</style>
+</head>
+<body>
+
+<!-- Characters and icons. A character takes its role colour from .person inside an rN element;
+     change --hair and --skin on the <svg> to vary people. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="person-a" viewBox="0 0 80 100"><path d="M8 100c0-25 13-39 32-39s32 14 32 39z" fill="currentColor"/><path d="M33 50h14v14a7 7 0 0 1-14 0z" fill="var(--skin,#c98d63)"/><circle cx="40" cy="35" r="18" fill="var(--skin,#c98d63)"/><path d="M21 35c-2-15 7-24 20-24 12 0 20 9 18 24-4-3-6-7-7-11-8 4-20 4-27 2 0 4-1 7-4 9z" fill="var(--hair,#2b1d16)"/><circle cx="33.5" cy="37" r="1.9" fill="#17212b"/><circle cx="46.5" cy="37" r="1.9" fill="#17212b"/><path d="M34 44c3 3.5 9 3.5 12 0" fill="none" stroke="#17212b" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="person-b" viewBox="0 0 80 100"><path d="M18 36c0-17 9-27 22-27s22 10 22 27c0 12 3 20 5 26H13c2-6 5-14 5-26z" fill="var(--hair,#3a2418)"/><path d="M8 100c0-25 13-39 32-39s32 14 32 39z" fill="currentColor"/><path d="M33 50h14v14a7 7 0 0 1-14 0z" fill="var(--skin,#e2ad86)"/><circle cx="40" cy="36" r="17" fill="var(--skin,#e2ad86)"/><path d="M23 35c0-13 7-19 17-19s17 6 17 19c-8-1-14-5-17-11-3 6-9 10-17 11z" fill="var(--hair,#3a2418)"/><circle cx="33.5" cy="39" r="1.9" fill="#17212b"/><circle cx="46.5" cy="39" r="1.9" fill="#17212b"/><path d="M34 45c3 3.5 9 3.5 12 0" fill="none" stroke="#17212b" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="person-c" viewBox="0 0 80 100"><path d="M8 100c0-25 13-39 32-39s32 14 32 39z" fill="currentColor"/><path d="M33 50h14v14a7 7 0 0 1-14 0z" fill="var(--skin,#8d5a3b)"/><circle cx="40" cy="35" r="18" fill="var(--skin,#8d5a3b)"/><path d="M22 30c0-12 8-19 18-19s18 7 18 19c-5-4-11-6-18-6s-13 2-18 6z" fill="var(--hair,#6b6f75)"/><g fill="none" stroke="#17212b" stroke-width="1.8"><circle cx="33" cy="37" r="5"/><circle cx="47" cy="37" r="5"/><path d="M38 37h4M34 47c3 2.5 9 2.5 12 0" stroke-linecap="round"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/></symbol>
+  <symbol id="i-money" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6.5 12h.01M17.5 12h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 19.5h18zM12 10v4.5M12 17v.01"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4.5 4v-4H4z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-11.5a7 7 0 0 1 14 0C19 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M4 10.5h16M8 3.5V7m8-3.5V7"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m4 8 8-4 8 4v8.5l-8 4-8-4zM4 8l8 4 8-4M12 12v8.5"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c0-4.5 3-7 7.5-7s7.5 2.5 7.5 7"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-drill" viewBox="0 0 24 24"><path d="M3 5h11v6H3zM14 6.5h3.5v3H14zM17.5 8H22M6 11l-1 7.5h4.5L10 11M4 18.5h7V21H4zM10 13.5h1.5"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4.5 4.5 0 0 1 5.5-2l-3 3 .5 2 2 .5 3-3a4.5 4.5 0 0 1-6 5.5L8 21l-4-4 8.5-8.5a4.5 4.5 0 0 1 2-2z" transform="translate(-1.5 0)"/></symbol>
+</svg>
+
+<!-- 1 · COVER: the idea in one picture -->
+<section class="page" data-req="R-01 R-04">
+  <div style="max-width:215mm">
+    <h1>Borrow a tool from a neighbour</h1>
+    <p class="lead" style="font-size:23px;margin-top:14px">Toolshare helps people in one neighbourhood lend and borrow tools for a day.</p>
+  </div>
+  <div class="body">
+    <div style="display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:104px;align-items:center">
+      <div class="r1" id="cv-a" style="text-align:center">
+        <svg class="person" width="208" height="260" style="margin:auto"><use href="#person-b"/></svg>
+        <h3 style="margin-top:12px"><span class="who">Lina</span> needs a drill on Saturday</h3>
+      </div>
+      <div class="card" id="cv-m" style="text-align:center;padding:30px 20px">
+        <svg class="icon" style="width:96px;height:96px;margin:auto"><use href="#i-drill"/></svg>
+        <h3 style="margin-top:14px">One drill, one day</h3>
+        <p>6 € <span class="eg">example</span></p>
+      </div>
+      <div class="r2" id="cv-b" style="text-align:center">
+        <svg class="person" width="208" height="260" style="margin:auto"><use href="#person-a"/></svg>
+        <h3 style="margin-top:12px"><span class="who">Marc</span> has one in his garage</h3>
+      </div>
+    </div>
+    <i class="r2" data-from="cv-b" data-to="cv-m" data-label="lends"></i>
+    <i class="r1" data-from="cv-a" data-to="cv-m" data-label="borrows"></i>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>From docs/spec.md, 10 December 2026</span></div>
+</section>
+
+<!-- 2 · ROLES: one fixed colour each -->
+<section class="page" data-req="R-01 R-02 R-09">
+  <h2>Three people, three colours</h2>
+  <p class="lead">Each person keeps the same colour on every page of this guide.</p>
+  <div class="body">
+    <div class="cols c3">
+      <div class="card r1" style="padding:30px"><svg class="person" width="144" height="180"><use href="#person-b"/></svg><h3 class="who" style="font-size:25px;margin-top:18px">Lina, the borrower</h3><p style="margin-top:8px">Looks for a tool, asks for a day, pays, and brings it back.</p></div>
+      <div class="card r2" style="padding:30px"><svg class="person" width="144" height="180"><use href="#person-a"/></svg><h3 class="who" style="font-size:25px;margin-top:18px">Marc, the owner</h3><p style="margin-top:8px">Lists his tools, says yes or no to each request, and gets paid.</p></div>
+      <div class="card r3" style="padding:30px"><svg class="person" width="144" height="180"><use href="#person-c"/></svg><h3 class="who" style="font-size:25px;margin-top:18px">Nadia, the organiser</h3><p style="margin-top:8px">Checks new members and settles disagreements.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>2</span></div>
+</section>
+
+<!-- 3 · JOURNEY: the numbered flow, one example from start to end -->
+<section class="page" data-req="R-03 R-04 R-05 R-06">
+  <h2>Lina borrows Marc’s drill</h2>
+  <p class="lead">Seven steps, from the search to the return.</p>
+  <div class="body">
+    <div class="steps">
+      <div class="step r1" id="j1"><div class="top"><span class="num">1</span><svg class="icon"><use href="#i-search"/></svg></div><h3>Lina searches</h3><p>She types “drill” and sees three nearby.</p></div>
+      <div class="step r1" id="j2"><div class="top"><span class="num">2</span><svg class="icon"><use href="#i-calendar"/></svg></div><h3>She asks for a day</h3><p>Saturday, from 9:00 to 18:00.</p></div>
+      <div class="step r2" id="j3"><div class="top"><span class="num">3</span><svg class="icon"><use href="#i-check"/></svg></div><h3>Marc says yes</h3><p>He has 24 hours to answer. <span class="assumed">assumed</span></p></div>
+      <div class="step r1" id="j4"><div class="top"><span class="num">4</span><svg class="icon"><use href="#i-money"/></svg></div><h3>Lina pays</h3><p>6 € <span class="eg">example</span>, held by Toolshare.</p></div>
+      <div class="step r2" id="j5"><div class="top"><span class="num">5</span><svg class="icon"><use href="#i-pin"/></svg></div><h3>They meet</h3><p>Marc hands over the drill. Both confirm it on the phone.</p></div>
+      <div class="step r1" id="j6"><div class="top"><span class="num">6</span><svg class="icon"><use href="#i-box"/></svg></div><h3>Lina returns it</h3><p>Marc checks the drill and confirms the return.</p></div>
+      <div class="step r2" id="j7"><div class="top"><span class="num">7</span><svg class="icon"><use href="#i-star"/></svg></div><h3>Marc is paid</h3><p>Each one can leave a review.</p></div>
+    </div>
+    <i data-from="j1" data-to="j2"></i><i data-from="j2" data-to="j3"></i><i data-from="j3" data-to="j4"></i>
+    <i data-from="j4" data-to="j5" data-route="wrap"></i><i data-from="j5" data-to="j6"></i><i data-from="j6" data-to="j7"></i>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>3</span></div>
+</section>
+
+<!-- 4 · SCREENS, phone: one page per role that has screens -->
+<section class="page r1" data-req="R-03 R-04">
+  <h2>What <span class="who">Lina</span> sees on her phone</h2>
+  <p class="lead">Two screens are enough to borrow a tool.</p>
+  <div class="body">
+    <div style="display:flex;gap:44px;align-items:center">
+      <div class="phone"><div class="bar">Tools near you</div><div class="ui">
+        <div class="item"><svg class="icon"><use href="#i-search"/></svg>drill</div>
+        <div class="item"><svg class="icon"><use href="#i-drill"/></svg><div><b>Power drill</b><br>Marc, 300 m</div><span class="num">1</span></div>
+        <div class="item"><svg class="icon"><use href="#i-drill"/></svg><div><b>Hand drill</b><br>Aina, 700 m</div></div>
+        <div class="item"><svg class="icon"><use href="#i-drill"/></svg><div><b>Drill and bits</b><br>Paul, 1 km</div></div>
+      </div></div>
+      <div class="phone" id="s2"><div class="bar">Power drill</div><div class="ui">
+        <svg class="icon" style="width:84px;height:84px;margin:4px auto"><use href="#i-drill"/></svg>
+        <div class="item"><svg class="icon"><use href="#i-calendar"/></svg>Saturday, all day</div>
+        <div class="item"><svg class="icon"><use href="#i-money"/></svg>6 € for the day<span class="num">2</span></div>
+        <div class="btn" style="display:flex;align-items:center;padding-left:34px"><span style="flex:1">Ask Marc</span><span class="num">3</span></div><div class="btn off">Send a message</div>
+      </div></div>
+      <ul class="points">
+        <li><span class="num">1</span><div><h3>The closest tools come first</h3><p>Lina sees the distance, never the exact address.</p></div></li>
+        <li><span class="num">2</span><div><h3>The price is shown before she asks</h3><p>Here, 6 € for the day. <span class="eg">example</span></p></div></li>
+        <li><span class="num">3</span><div><h3>One button to ask</h3><p>Nothing is paid until Marc says yes.</p></div></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>4</span></div>
+</section>
+
+<!-- 5 · SCREENS, desktop -->
+<section class="page r3" data-req="R-09">
+  <h2>What <span class="who">Nadia</span> sees on her computer</h2>
+  <p class="lead">One list of what needs a decision today.</p>
+  <div class="body">
+    <div class="cols" style="grid-template-columns:1.7fr 1fr;gap:40px;align-items:center">
+      <div class="desktop"><div class="chrome"><i></i><i></i><i></i></div><div class="bar">To decide today</div><div class="ui" style="font-size:21px;margin-top:2px">
+        <table><tr><th>Who</th><th>What</th><th>Since</th><th></th></tr>
+          <tr><td>Hery</td><td>New member to check</td><td style="white-space:nowrap">2 hours</td><td><span class="num">1</span></td></tr>
+          <tr><td>Paul and Aina</td><td>Saw returned damaged</td><td>1 day</td><td><span class="num">2</span></td></tr>
+          <tr><td>Sara</td><td>New member to check</td><td>1 day</td><td><span class="num">1</span></td></tr></table>
+      </div></div>
+      <ul class="points">
+        <li><span class="num">1</span><div><h3>New members wait here</h3><p>Nobody can borrow before Nadia has checked them.</p></div></li>
+        <li><span class="num">2</span><div><h3>Disagreements too</h3><p>She reads both sides, then decides who gets the money.</p></div></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>5</span></div>
+</section>
+
+<!-- 6 · MONEY: skip when nobody pays -->
+<section class="page" data-req="R-05 R-07">
+  <h2>Where Lina’s 6 € go</h2>
+  <p class="lead">Toolshare keeps the money safe until the drill is back. <span class="eg">example amounts</span></p>
+  <div class="body">
+    <div style="display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:40px 120px;align-items:center">
+      <div class="card r1" id="m1" style="grid-row:1/3;text-align:center"><svg class="person" width="136" height="170" style="margin:auto"><use href="#person-b"/></svg><h3 class="who" style="margin-top:10px">Lina pays 6 €</h3></div>
+      <div class="card" id="m2" style="grid-row:1/3;text-align:center;padding:34px 18px"><svg class="icon" style="width:72px;height:72px;margin:auto"><use href="#i-lock"/></svg><h3 style="margin-top:12px">Toolshare holds it</h3><p class="note">until Marc confirms the return</p></div>
+      <div class="card r2" id="m3" style="text-align:center"><svg class="person" width="104" height="130" style="margin:auto"><use href="#person-a"/></svg><h3 class="who" style="margin-top:8px">Marc gets 5 €</h3></div>
+      <div class="card" id="m4" style="text-align:center"><svg class="icon" style="width:48px;height:48px;margin:auto"><use href="#i-money"/></svg><h3 style="margin-top:8px">1 € runs the service</h3></div>
+    </div>
+    <i class="r1" data-from="m1" data-to="m2" data-label="6 €"></i>
+    <i class="r2" data-from="m2" data-to="m3" data-label="5 €"></i>
+    <i data-from="m2" data-to="m4" data-label="1 €"></i>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>6</span></div>
+</section>
+
+<!-- 7 · PERSONAL DATA: who sees what -->
+<section class="page" data-req="R-08">
+  <h2>Who sees what about Lina</h2>
+  <p class="lead">Her exact details are shared only when they are needed.</p>
+  <div class="body">
+    <table class="matrix">
+      <thead><tr><th style="color:var(--ink)">About Lina</th><th class="r1">Lina</th><th class="r2">Marc</th><th class="r3">Nadia</th><th style="color:var(--ink)">Other members</th></tr></thead>
+      <tbody>
+        <tr><td><b>First name and reviews</b></td><td class="yes r1">Sees</td><td class="yes r2">Sees</td><td class="yes r3">Sees</td><td class="yes">Sees</td></tr>
+        <tr><td><b>Phone number</b></td><td class="yes r1">Sees</td><td class="yes r2">After he says yes</td><td class="yes r3">Sees</td><td class="no">Hidden</td></tr>
+        <tr><td><b>Identity document</b></td><td class="yes r1">Sees</td><td class="no">Hidden</td><td class="yes r3">Sees</td><td class="no">Hidden</td></tr>
+        <tr><td><b>Bank card</b></td><td class="yes r1">Sees</td><td class="no">Hidden</td><td class="no">Hidden</td><td class="no">Hidden</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>7</span></div>
+</section>
+
+<!-- 8 · WHEN THINGS GO WRONG: one small flow per case, at most 4 a page -->
+<section class="page" data-req="R-05 R-06 R-09">
+  <h2>When something goes wrong</h2>
+  <p class="lead">Each problem has one clear ending.</p>
+  <div class="body" style="gap:24px">
+    <div class="case">
+      <div class="bad" id="w1a"><svg class="icon"><use href="#i-clock"/></svg><p><b>Marc does not answer</b> within 24 hours. <span class="assumed">assumed</span></p></div>
+      <div id="w1b"><svg class="icon"><use href="#i-bell"/></svg><p>The request closes and Lina is told.</p></div>
+      <div class="r1" id="w1c"><svg class="icon"><use href="#i-check"/></svg><p><b>Lina pays nothing</b> and picks another drill.</p></div>
+    </div>
+    <div class="case">
+      <div class="bad" id="w2a"><svg class="icon"><use href="#i-cross"/></svg><p><b>Lina cancels</b> before Saturday.</p></div>
+      <div id="w2b"><svg class="icon"><use href="#i-calendar"/></svg><p>The day opens again for other people.</p></div>
+      <div class="r1" id="w2c"><svg class="icon"><use href="#i-money"/></svg><p><b>Lina gets her 6 € back.</b> <span class="eg">example</span></p></div>
+    </div>
+    <div class="case">
+      <div class="bad" id="w3a"><svg class="icon"><use href="#i-alert"/></svg><p><b>The drill comes back broken.</b></p></div>
+      <div class="r3" id="w3b"><svg class="icon"><use href="#i-chat"/></svg><p><b>Nadia</b> hears both sides.</p></div>
+      <div class="r3" id="w3c"><svg class="icon"><use href="#i-check"/></svg><p><b>Nadia decides</b> who gets the money.</p></div>
+    </div>
+    <i data-from="w1a" data-to="w1b"></i><i data-from="w1b" data-to="w1c"></i>
+    <i data-from="w2a" data-to="w2b"></i><i data-from="w2b" data-to="w2c"></i>
+    <i data-from="w3a" data-to="w3b"></i><i data-from="w3b" data-to="w3c"></i>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>8</span></div>
+</section>
+
+<!-- 9 · REMEMBER: first version and later -->
+<section class="page" data-req="R-01 R-10">
+  <h2>What to remember</h2>
+  <div class="body">
+    <div class="cols" style="grid-template-columns:1.35fr 1fr;gap:34px">
+      <div class="card r4" style="padding:32px 34px"><h3 style="font-size:26px;margin-bottom:22px">In the first version</h3>
+        <ul class="points">
+          <li><svg class="icon"><use href="#i-check"/></svg><p style="font-size:21px;margin-top:2px">Find a tool nearby and ask for a day</p></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><p style="font-size:21px;margin-top:2px">Pay safely: the owner is paid after the return</p></li>
+          <li><svg class="icon"><use href="#i-check"/></svg><p style="font-size:21px;margin-top:2px">Every member is checked before borrowing</p></li>
+        </ul></div>
+      <div class="card" style="padding:32px 34px"><h3 style="font-size:26px;margin-bottom:22px">Later</h3>
+        <ul class="points">
+          <li><svg class="icon"><use href="#i-clock"/></svg><p style="font-size:21px;margin-top:2px">Delivery to the door</p></li>
+          <li><svg class="icon"><use href="#i-clock"/></svg><p style="font-size:21px;margin-top:2px">Several neighbourhoods</p></li>
+        </ul></div>
+    </div>
+  </div>
+  <div class="foot"><span>Toolshare: how it works</span><span>9</span></div>
+</section>
+
+<script>
+/* Arrows: <i data-from="id" data-to="id" [data-label] [data-route="wrap"]> draws one from the edge
+   of the first element to the edge of the second, in the colour of its rN class. Never place one by hand. */
+document.querySelectorAll('.page').forEach((page) => {
+  const NS = 'http://www.w3.org/2000/svg', P = page.getBoundingClientRect(), GAP = 7;
+  const marks = page.querySelectorAll('[data-from]');
+  if (!marks.length) return;
+  const svg = page.appendChild(document.createElementNS(NS, 'svg'));
+  svg.setAttribute('class', 'arrows');
+  const put = (tag, attrs) => { const e = svg.appendChild(document.createElementNS(NS, tag)); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const at = (id) => { const e = document.getElementById(id); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left - P.left, r: r.right - P.left, t: r.top - P.top, b: r.bottom - P.top, x: (r.left + r.right) / 2 - P.left, y: (r.top + r.bottom) / 2 - P.top }; };
+  marks.forEach((m) => {
+    const a = at(m.dataset.from), b = at(m.dataset.to);
+    if (!a || !b) return;
+    const color = getComputedStyle(m).getPropertyValue('--c').trim() || '#55626f';
+    let d, end, dir, mid;
+    if (m.dataset.route === 'wrap') {
+      const y = (a.b + b.t) / 2;
+      end = [b.x, b.t - GAP]; dir = [0, 1]; mid = [(a.x + b.x) / 2, y];
+      d = `M${a.x} ${a.b + GAP}V${y}H${b.x}V${end[1] - 8}`;
+    } else if (b.l >= a.r || a.l >= b.r) {
+      const s = b.l >= a.r ? 1 : -1, x1 = s > 0 ? a.r + GAP : a.l - GAP, x2 = s > 0 ? b.l - GAP : b.r + GAP;
+      const lo = Math.max(a.t, b.t), hi = Math.min(a.b, b.b), flat = hi - lo > 12;
+      const y1 = flat ? (lo + hi) / 2 : a.y, y2 = flat ? y1 : b.y, xm = (x1 + x2) / 2;
+      end = [x2, y2]; dir = [s, 0]; mid = [xm, (y1 + y2) / 2];
+      d = flat ? `M${x1} ${y1}H${x2 - 8 * s}` : `M${x1} ${y1}C${xm} ${y1} ${xm} ${y2} ${x2 - 8 * s} ${y2}`;
+    } else {
+      const s = b.t >= a.b ? 1 : -1, y1 = s > 0 ? a.b + GAP : a.t - GAP, y2 = s > 0 ? b.t - GAP : b.b + GAP, x = (Math.max(a.l, b.l) + Math.min(a.r, b.r)) / 2;
+      end = [x, y2]; dir = [0, s]; mid = [x, (y1 + y2) / 2];
+      d = `M${x} ${y1}V${y2 - 8 * s}`;
+    }
+    m._path = put('path', { d, fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linecap': 'round', 'data-arrow': m.dataset.from + '>' + m.dataset.to });
+    const [x, y] = end, [u, v] = dir;
+    put('path', { d: `M${x} ${y}L${x - 11 * u - 6 * v} ${y - 11 * v - 6 * u}L${x - 11 * u + 6 * v} ${y - 11 * v + 6 * u}Z`, fill: color });
+    if (m.dataset.label) {
+      const t = put('text', { x: mid[0] + (dir[1] ? 10 : 0), y: mid[1] + (dir[1] ? 5 : -10), 'text-anchor': dir[1] ? 'start' : 'middle', fill: color, 'font-size': 19, 'font-weight': 700 });
+      t.textContent = m.dataset.label;
+    }
+  });
+});
+</script>
+</body>
+</html>

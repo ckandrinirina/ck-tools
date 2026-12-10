@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# ck-guide-render — check an illustrated guide (HTML, one .page per sheet) and export it as a PDF.
+#
+# Usage:
+#   ck-guide-render <guide.html> <out.pdf> [--previews <dir>]
+#   ck-guide-render clean <preview-folder>      # delete a preview folder this script made
+#
+# The guide follows the contract in skills/guide-pdf/references/pages.md: every sheet is a
+# <section class="page"> of 297 x 210 mm. Each run writes one PNG per page, then checks the pages:
+# text outside its page, box or drawing, text on text, an arrow over text or with a missing end,
+# text under 10 px, a plain space inside « » or before ! ? ; :, an unfilled {{placeholder}}, an empty page, anything loaded from outside the file.
+# One finding per line. With a finding the PDF is not written (an older one is left alone) and the
+# exit status is 1; the PNGs are there either way, to look at.
+# Previews go to a new temp folder unless --previews names one. `clean` removes that temp folder;
+# one that is forgotten is listed by `ck-disk scan` (ck-temp) after a day.
+# Needs node. playwright-core is shared with ck-social-render, installed once under
+# ~/.ck/social-render; the browser is the installed Google Chrome, else Playwright's own Chromium.
+set -euo pipefail
+
+die() { echo "ck-guide-render: $*" >&2; exit 2; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+abs() { (cd "$(dirname "$1")" && printf '%s/%s' "$PWD" "$(basename "$1")"); }
+
+if [ "${1:-}" = clean ]; then
+  [ $# -eq 2 ] || usage
+  dir="${2%/}"
+  case "$(basename "$dir")" in ck-guide.??????) ;; *) die "$dir is not a preview folder of this script, nothing removed" ;; esac
+  [ -d "$dir" ] && [ ! -L "$dir" ] && [ -f "$dir/.ck-guide" ] || die "$dir is not a preview folder of this script, nothing removed"
+  rm -rf -- "$dir"; echo "removed $dir"
+  exit 0
+fi
+
+[ $# -ge 2 ] || usage
+html="$1" out="$2"; shift 2
+[ -f "$html" ] || die "no such file: $html"
+case "$out" in *.pdf) ;; *) die "the output must end in .pdf, got: $out" ;; esac
+previews=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --previews) [ $# -ge 2 ] || usage; previews="$2"; shift 2 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+command -v node >/dev/null || die "node is not installed"
+
+DEPS="$HOME/.ck/social-render"
+if [ ! -d "$DEPS/node_modules/playwright-core" ]; then
+  mkdir -p "$DEPS"
+  (cd "$DEPS" && { [ -f package.json ] || npm init -y >/dev/null; } && npm i --silent playwright-core@1 >/dev/null) \
+    || die "could not install playwright-core into $DEPS"
+fi
+
+mkdir -p "$(dirname "$out")"
+if [ -z "$previews" ]; then
+  previews="$(mktemp -d "${TMPDIR:-/tmp}/ck-guide.XXXXXX")"; : >"$previews/.ck-guide"
+else
+  mkdir -p "$previews"
+fi
+
+SRC="$(abs "$html")" OUT="$(abs "$out")" PREVIEWS="$(cd "$previews" && pwd -P)" \
+NODE_PATH="$DEPS/node_modules" node - <<'JS'
+const { chromium } = require('playwright-core');
+const fs = require('node:fs'), path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { SRC, OUT, PREVIEWS } = process.env;
+
+// Runs in the page. Returns [{page, what}].
+function audit() {
+  const found = [], W = 297 / 25.4 * 96, H = 210 / 25.4 * 96;
+  const pages = [...document.querySelectorAll('.page')];
+  const short = (s) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > 48 ? s.slice(0, 47) + '…' : s; };
+  const outside = (r, b, tx, ty) => r.left < b.left - tx || r.right > b.right + tx || r.top < b.top - ty || r.bottom > b.bottom + ty;
+  const strays = [...document.body.children].filter((e) => !e.matches('.page, script, style, template') && e.getBoundingClientRect().height > 0);
+  if (strays.length) found.push({ page: 0, what: 'content outside every .page' });
+
+  pages.forEach((page, i) => {
+    const add = (what) => found.push({ page: i + 1, what });
+    const box = page.getBoundingClientRect();
+    if (Math.abs(box.width - W) > 2 || Math.abs(box.height - H) > 2)
+      add(`page is ${Math.round(box.width / 96 * 25.4)} x ${Math.round(box.height / 96 * 25.4)} mm, not 297 x 210`);
+
+    // Every line of text, with the element that holds it.
+    const lines = [], walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walker.nextNode());) {
+      const el = n.parentElement;
+      if (!n.data.trim() || el.closest('script, style, defs, symbol, title, desc')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden') continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      const scale = el instanceof SVGElement && el.getScreenCTM ? Math.abs(el.getScreenCTM().d) || 1 : 1;
+      const size = parseFloat(cs.fontSize) * scale;
+      const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+      if (rects.length) lines.push({ n, el, size, rects, text: short(n.data) });
+    }
+    if (!lines.length) add('the page has no text');
+
+    for (const l of lines) {
+      if (/\{\{|\}\}/.test(l.n.data)) add(`unfilled placeholder: "${l.text}"`);
+      // A plain space where a line may never break: « word », word !, word :
+      if (/« | »| [!?;:](?=\s|$)/.test(l.n.data.replace(/[\t\n]+/g, ' '))) add(`plain space that can break a line, use &nbsp;: "${l.text}"`);
+      if (l.size < 9.95) add(`text under 10 px (${l.size.toFixed(1)}): "${l.text}"`);
+      // A text rect is taller than its glyphs: allow a quarter of the size vertically.
+      const ty = l.size * 0.25 + 1;
+      if (l.rects.some((r) => outside(r, box, 0, 0))) { add(`text outside the page: "${l.text}"`); continue; }
+      for (let a = l.el; a && a !== page; a = a.parentElement) {
+        const svg = a.tagName === 'svg', cs = getComputedStyle(a);
+        if (a instanceof SVGElement && !svg) continue;
+        const boxed = svg ? cs.overflow !== 'visible'
+          : cs.display !== 'inline' && (cs.overflow !== 'visible' || cs.borderTopWidth !== '0px' || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent'));
+        if (boxed && l.rects.some((r) => outside(r, a.getBoundingClientRect(), 1.5, ty))) {
+          add(`text runs out of its ${svg ? 'drawing' : 'box'}${a.id ? ' #' + a.id : a.classList[0] ? ' .' + a.classList[0] : ''}: "${l.text}"`); break;
+        }
+      }
+    }
+
+    // Text on text.
+    for (let a = 0; a < lines.length; a++) for (let b = a + 1; b < lines.length; b++) {
+      const hit = lines[a].rects.some((p) => lines[b].rects.some((q) => {
+        const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+        return w > 2 && h > 0 && h > 0.35 * Math.min(p.height, q.height);
+      }));
+      if (hit) add(`text on text: "${lines[a].text}" and "${lines[b].text}"`);
+    }
+
+    // Boxes and shapes past the edge of the page or of their drawing. data-bleed = on purpose.
+    for (const e of page.querySelectorAll('*')) {
+      if (e.closest('defs, symbol, [data-bleed]')) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      const svg = e instanceof SVGElement && e.ownerSVGElement;
+      if (svg && e.tagName === 'g') continue;
+      const host = svg ? e.ownerSVGElement.getBoundingClientRect() : box;
+      if (e.tagName !== 'text' && e.tagName !== 'tspan' && outside(r, host, 2, 2))
+        add(`${svg ? 'shape cut by its drawing' : 'box outside the page'}: <${e.tagName.toLowerCase()}${e.id ? ' id=' + e.id : e.classList[0] ? ' class=' + e.classList[0] : ''}>`);
+    }
+
+    // Arrows: both ends on this page, and no text under the line.
+    for (const a of page.querySelectorAll('[data-from]')) {
+      const name = `${a.dataset.from} → ${a.dataset.to}`;
+      const gone = [a.dataset.from, a.dataset.to].filter((id) => !id || !page.contains(document.getElementById(id)));
+      if (gone.length) { add(`arrow ${name}: no element with id ${gone.join(', ')} on this page`); continue; }
+      const p = a._path || page.querySelector(`path[data-arrow="${a.dataset.from}>${a.dataset.to}"]`);
+      if (!p) { add(`arrow ${name} was not drawn`); continue; }
+      const len = p.getTotalLength(), m = p.getScreenCTM();
+      let over = null;
+      if (len < 12) add(`arrow ${name} is too short to see`);
+      for (let d = 0; d <= len && !over; d += 4) {
+        const q = p.getPointAtLength(d).matrixTransform(m);
+        over = lines.find((l) => l.rects.some((r) => q.x > r.left && q.x < r.right && q.y > r.top + r.height * 0.2 && q.y < r.bottom - r.height * 0.2));
+      }
+      if (over) add(`arrow ${name} crosses text: "${over.text}"`);
+    }
+  });
+  return { found, count: pages.length };
+}
+
+(async () => {
+  let b;
+  try { b = await chromium.launch({ channel: 'chrome' }); }
+  catch { try { b = await chromium.launch(); }
+    catch { console.error('ck-guide-render: no browser — install Google Chrome or run: npx -y playwright install chromium'); process.exit(2); } }
+  let code = 0;
+  try {
+    const p = await b.newPage({ viewport: { width: 1123, height: 794 }, deviceScaleFactor: 1.5 });
+    const self = pathToFileURL(SRC).href, loaded = new Set(), errors = [];
+    await p.route('**/*', (r) => {
+      const u = r.request().url();
+      if (u === self || u.startsWith('data:') || u.startsWith('blob:')) return r.continue();
+      loaded.add(u); return r.abort();
+    });
+    p.on('pageerror', (e) => errors.push(String(e.message).split('\n')[0]));
+    await p.emulateMedia({ media: 'print' });
+    await p.goto(self, { waitUntil: 'load' });
+    await p.evaluate(() => document.fonts.ready);
+    const { found, count } = await p.evaluate(audit);
+    for (const u of loaded) found.push({ page: 0, what: `loads a file from outside the guide: ${u}` });
+    for (const e of errors) found.push({ page: 0, what: `script error: ${e}` });
+    if (!count) found.push({ page: 0, what: 'no <section class="page"> in the file' });
+
+    for (const f of fs.readdirSync(PREVIEWS)) if (/^page-\d+\.png$/.test(f)) fs.unlinkSync(path.join(PREVIEWS, f));
+    const sheets = p.locator('.page');
+    for (let i = 0; i < count; i++) await sheets.nth(i).screenshot({ path: path.join(PREVIEWS, `page-${String(i + 1).padStart(2, '0')}.png`) });
+
+    const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
+    const n = (pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) || []).length;
+    if (count && n !== count) found.push({ page: 0, what: `the PDF has ${n} pages for ${count} .page sections — one of them spills over` });
+
+    console.log(`previews: ${PREVIEWS} (${count} pages)`);
+    if (found.length) {
+      for (const f of found) console.log(`${f.page ? 'page ' + f.page : 'guide'}: ${f.what}`);
+      console.log(`${found.length} finding(s) — no PDF written`);
+      code = 1;
+    } else {
+      fs.writeFileSync(OUT, pdf);
+      console.log(`wrote ${OUT} (${count} pages, ${Math.ceil(pdf.length / 1024)} KB)`);
+    }
+  } catch (e) {
+    console.error('ck-guide-render: ' + String(e.message).split('\n')[0]); code = 2;
+  } finally { await b.close().catch(() => {}); }
+  process.exit(code);
+})();
+JS
