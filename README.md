@@ -77,7 +77,7 @@ instead.
 | `/ck-tools:bmad-guide` | Explain how BMAD (v4, v6 or v7) works, which BMAD workflow, skill or agent to run next, what a BMAD term means, where you are in the BMAD flow, or whether BMAD is installed and current. Accepts an optional task or question. |
 | `/ck-tools:deliver` | Commit changes with a conventional-commit message and optionally open a PR. Accepts an optional change description. |
 | `/ck-tools:dependency-upgrade` | Start or resume a dependency-upgrade cycle in the current repo (or `[repo-path]`). Use `--new` to force-start a fresh cycle even if one is open. |
-| `/ck-tools:disk-clean` | Scan for reclaimable disk (worktrees, Docker, caches, Claude Code tasks and leftovers) and free the categories or tasks you select. Flag: `--root <dir>` (repeatable). |
+| `/ck-tools:disk-clean` | Scan for reclaimable disk (worktrees, Docker, caches, Claude Code tasks and leftovers) and free the categories or tasks you select. Lists every container too: stop an idle stack or delete a loose test container by name. Finds what stopped test runs left: background checkouts, test containers, runner caches. Flag: `--root <dir>` (repeatable). |
 | `/ck-tools:demo` | Record a demo video of every finished feature and report the ones that do not work. Arguments: feature, epic or task names; `--url <base URL>` when the app already runs; `--list` / `--clean` for kept demos. Recordings live in `_ck-demo/` (never committed). |
 | `/ck-tools:gh-issue` | Create a GitHub Issue from a description or `--story <path>`. Flags: `--project <number>`, `--label <name>`, `--assignee <user>`. |
 | `/ck-tools:report` | Report a bug in ck-tools itself as a scrubbed GitHub issue, filed after one yes. Accepts what you saw, or `--auto <signature>` from the crash hook. |
