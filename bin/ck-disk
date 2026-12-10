@@ -8,6 +8,9 @@
 #                                    <key> <size> <items> — <what>; then its detail lines
 #   ck-disk clean <key>… [--root <dir>]… [--volume <name>]… [--session <id>]…
 #                                    frees exactly the named categories, one line each
+#   ck-disk clean [--stop <stack>]… [--container <name>]…
+#                                    stops a Docker stack, its volumes kept; removes one loose
+#                                    container with its anonymous volumes
 #   ck-disk sessions                 every Claude Code task (transcript): state, last use,
 #                                    size, id, folder, first prompt — newest first
 #
@@ -16,9 +19,10 @@
 # current repository. Every category removes only what can be rebuilt or downloaded again,
 # or what a removed checkout owned. A worktree with uncommitted or unmerged work, one whose
 # git status fails, or one locked by a live process is reported and never touched; a fresh
-# worktree (its branch has no commit of its own yet) is kept; a running container is never
-# removed; named Docker volumes are only removed by name (--volume); the main checkout's build
-# output is never touched. A Claude Code task that runs or was active within the hour, and any
+# worktree (its branch has no commit of its own yet) is kept; a running container is only
+# stopped (--stop) or removed (--container) by name, never by a category, and one of a stack or
+# mounting a folder of yours is never removed; named Docker volumes are only removed by name
+# (--volume); the main checkout's build output is never touched. A Claude Code task that runs or was active within the hour, and any
 # project's memory/ folder, is never touched. Nothing of a Unity project the Editor has open is
 # touched, the machine-wide Unity caches only while no Editor runs, and installed Unity Editors
 # and their modules are reported, never removed (Unity Hub owns them).
@@ -222,6 +226,87 @@ dk_orphans() {
       done
 }
 
+# Every container, one row each, sorted into what may happen to it:
+#   stack    it carries a compose or Supabase CLI project label — may be stopped, never removed here
+#   project  no label, but it bind-mounts a folder under the home folder or a root — same
+#   test     a check of /ck-code or /ck-code-lite started it (ck.test label), or Testcontainers
+#            did — may be removed, by name; `docker-tests` takes the stopped ones
+#   loose    none of these: a plain `docker run` — may be removed, by name
+# Rows: kind, group (the project, or the container's own name), id, state, name, image, day
+# created, ports, anonymous volumes (count), named volumes, --rm (true|false), restart policy,
+# tool (supabase|testcontainers|ck|""), working dir (of a test: the checkout it ran in).
+dk_containers() {
+  local ids id st nm img day rm rst pj wd sb tc ct ports binds vols kind grp tool b v r an named hp
+  dk_local >/dev/null || return 0
+  ids="$(docker ps -aq --no-trunc 2>/dev/null)"; [ -n "$ids" ] || return 0
+  hp="$(CDPATH='' cd -- "$HOME" 2>/dev/null && pwd -P)"
+  # shellcheck disable=SC2086  # $ids is a word-split id list
+  docker inspect --type container --format "{{.Id}}$US{{.State.Status}}$US{{.Name}}$US{{.Config.Image}}$US{{.Created}}$US{{.HostConfig.AutoRemove}}$US{{.HostConfig.RestartPolicy.Name}}$US{{with .Config.Labels}}{{with index . \"com.docker.compose.project\"}}{{.}}{{end}}{{end}}$US{{with .Config.Labels}}{{with index . \"com.docker.compose.project.working_dir\"}}{{.}}{{end}}{{end}}$US{{with .Config.Labels}}{{with index . \"com.supabase.cli.project\"}}{{.}}{{end}}{{end}}$US{{with .Config.Labels}}{{with index . \"org.testcontainers\"}}{{.}}{{end}}{{end}}$US{{with .Config.Labels}}{{with index . \"ck.test\"}}{{.}}{{end}}{{end}}$US{{range .NetworkSettings.Ports}}{{range .}}{{.HostPort}} {{end}}{{end}}$US{{range .Mounts}}{{if eq .Type \"bind\"}}{{.Source}}|{{end}}{{end}}$US{{range .Mounts}}{{if eq .Type \"volume\"}}{{.Name}} {{end}}{{end}}" $ids 2>/dev/null \
+    | while IFS="$US" read -r id st nm img day rm rst pj wd sb tc ct ports binds vols; do
+        [ -n "$id" ] || continue
+        # an absent label may print as this text, never as a project of that name
+        [ "$pj" != "<no value>" ] || pj=""; [ "$wd" != "<no value>" ] || wd=""; [ "$sb" != "<no value>" ] || sb=""
+        [ "$tc" != "<no value>" ] || tc=""; [ "$ct" != "<no value>" ] || ct=""
+        nm="${nm#/}"; kind=loose; grp="$nm"; tool=""; an=0; named=""
+        if [ -n "$sb$pj" ]; then
+          kind=stack; grp="${sb:-$pj}"; [ -z "$sb" ] || tool=supabase
+        elif [ -n "$ct" ]; then kind="test"; tool=ck; wd="$ct"
+        elif [ -n "$tc" ]; then kind="test"; tool=testcontainers
+        else
+          while IFS= read -r b; do
+            [ -n "$b" ] || continue
+            b="${b#/host_mnt}"          # Docker Desktop's spelling of a host path
+            while IFS= read -r r; do
+              [ -n "$r" ] && [ "$r" != / ] && under "$b" "$r" && kind=project
+            done <<EOR
+$HOME
+$hp
+$ROOTS
+EOR
+          done <<EOB
+$(printf '%s' "$binds" | tr '|' '\n')
+EOB
+        fi
+        for v in $vols; do if is_anon "$v"; then an=$((an + 1)); else named="$named${named:+ }$v"; fi; done
+        # shellcheck disable=SC2086  # a word-split port list
+        ports="$(printf '%s\n' $ports | sort -un | paste -sd' ' -)"
+        printf "%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s$US%s\n" \
+          "$kind" "$grp" "$id" "$st" "$nm" "$img" "${day%%T*}" "$ports" "$an" "$named" "$rm" "$rst" "$tool" "$wd"
+      done
+}
+
+dk_tests_stopped() { awk -F"$US" '$1 == "test" && $4 != "running" && $4 != "restarting" && $4 != "paused" { print $3 }'; }   # rows on stdin → ids
+
+dk_mem() {  # "<container name><US><KB>" of each running container, to $1; nothing after 15 s
+  : >"$1.raw"; : >"$1"
+  # shellcheck disable=SC2016  # $0 and $1 belong to the inner sh
+  with_deadline 15 sh -c 'exec docker stats --no-stream --format "$1" >"$0"' "$1.raw" "{{.Name}}$US{{.MemUsage}}" || return 0
+  awk -F"$US" -v us="$US" '{ split($2, a, " "); v = a[1]; u = v; gsub(/[0-9.]/, "", u); gsub(/[^0-9.]/, "", v)
+    m = (u ~ /^G/) ? 1048576 : (u ~ /^M/) ? 1024 : (u ~ /^[kK]/) ? 1 : 0; printf "%s%s%d\n", $1, us, v * m }' "$1.raw" >"$1"
+}
+
+dk_container_details() {  # rows file, memory file → one detail line per stack, then per other container
+  awk -F"$US" '
+    function mb(k) { return k >= 1048576 ? sprintf("%.1f GB", k / 1048576) : sprintf("%d MB", (k + 512) / 1024) }
+    FILENAME == ARGV[1] { mem[$1] = $2; next }
+    $1 == "stack" {
+      g = $2; if (!(g in n)) { order[++c] = g; n[g] = 0 }
+      n[g]++; if ($4 == "running") { up[g]++; m[g] += mem[$5] }
+      if ($8 != "") p[g] = p[g] " " $8
+      if ($13 == "supabase") sb[g] = 1
+      if ($14 != "" && index("\n" w[g] "\n", "\n" $14 "\n") == 0) w[g] = w[g] (w[g] == "" ? "" : "\n") $14
+      next }
+    { o[++k] = sprintf("%s %s — %s, %s, created %s%s%s%s%s%s", ($1 == "project" ? "project" : $1 == "test" ? "test   " : "loose  "), $5, $4, $6, $7,
+        ($8 == "" ? "" : ", port(s) " $8), ($4 == "running" && mem[$5] ? ", " mb(mem[$5]) " memory" : ""),
+        ($9 > 0 ? ", " $9 " anonymous volume(s)" : ""), ($10 == "" ? "" : ", named volume(s) " $10),
+        ($1 == "project") ? ", mounts a folder of yours" : ($1 == "test") ? ($13 == "ck" ? ", started by the tests of " $14 : ", started by Testcontainers") : (tolower($5) ~ /(^|[-_.])(test|tests|testing|e2e|tmp)([-_.]|$)/) ? " — test by its name (a hint, not proof)" : "") }
+    END {
+      for (i = 1; i <= c; i++) { g = order[i]; f = w[g]; gsub(/\n/, ", ", f)
+        printf "                    · stack   %s — %d of %d running%s%s%s%s\n", g, up[g], n[g],
+          (m[g] ? ", " mb(m[g]) " memory" : ""), (p[g] == "" ? "" : ", port(s)" p[g]), (f == "" ? "" : ", " f), (sb[g] ? ", Supabase CLI" : "") }
+      for (i = 1; i <= k; i++) printf "                    · %s\n", o[i] }' "$2" "$1"
+}
+
 # Dangling volumes, one per line: name, compose project ("" for none).
 dk_dangling() { docker volume ls -f dangling=true --format "{{.Name}}$US{{.Label \"com.docker.compose.project\"}}" 2>/dev/null; }
 is_anon() { case "$1" in *[!0-9a-f]*) return 1 ;; esac; [ "${#1}" -eq 64 ]; }
@@ -299,6 +384,41 @@ demo_videos() {  # ck-demo run folders older than CK_DISK_DEMO_DAYS (7) days
 qa_files() {  # ck-qa / ck-lite-qa logs and run-record files older than a day
   find "$TMPD" -maxdepth 1 -type f \( -name 'ck-[0-9]*.log*' -o -name 'ck-lite-[0-9]*.log*' \) -mmin +1440 2>/dev/null
   find "$TMPD/ck-qa-run" "$TMPD/ck-lite-qa-run" -mindepth 2 -maxdepth 3 -type f -mmin +1440 2>/dev/null
+}
+
+# The background-test checkouts of ck-qa / ck-lite-qa (one per repository, node_modules and build
+# output included) that no run holds and none used for an hour. `<lane>.used` is the runner's own
+# mark: a folder without it is not a lane and is never listed.
+qa_lanes() {
+  local h u d
+  for h in "${CK_QA_LANE_DIR:-$HOME/.ck-qa/lanes}" "$TMPD/ck-qa-lanes"; do
+    h="$(CDPATH='' cd -- "$h" 2>/dev/null && pwd -P)" || continue
+    find "$h" -mindepth 1 -maxdepth 1 -type f -name '*.used' -mmin +60 2>/dev/null | while IFS= read -r u; do
+      d="${u%.used}"
+      [ -d "$d" ] && [ ! -L "$d" ] && [ ! -e "$d.lock" ] && printf '%s\n' "$d"
+    done
+  done
+}
+
+idle_since() { [ -z "$(find "$1" -mmin "-$2" -print 2>/dev/null | head -1)" ]; }   # path minutes → 0 when nothing in it changed since
+
+# Temp folders and files a ck-* script or test suite makes with mktemp and removes when it ends:
+# one idle for a day is what a killed run left.
+ck_temp() {
+  local p
+  find "$TMPD" -maxdepth 1 -user "$(id -u)" \( -name 'ck-*.??????' -o -type d -name 'ck-demo-??????' \) ! -name '*.log*' -mmin +1440 2>/dev/null \
+    | while IFS= read -r p; do idle_since "$p" 1440 && printf '%s\n' "$p"; done
+}
+# What test runners and build tools leave in the temp folder: caches they fill again, idle for an
+# hour; and run folders of a test that ended long ago, idle for a day.
+test_temp() {
+  local p m
+  for m in 60 1440; do
+    if [ "$m" = 60 ]; then set -- -name 'jest_*' -o -name node-compile-cache -o -name 'v8-compile-cache-*' -o -name 'tsx-[0-9]*' -o -name 'playwright-transform-cache-*'
+    else set -- -name 'playwright-artifacts-*' -o -name 'playwright_*dev_profile-*' -o -name 'pytest-of-*' -o -name 'flutter_tools.*' -o -name 'flutter_test_*' -o -name 'go-build[0-9]*'; fi
+    find "$TMPD" -maxdepth 1 -type d -user "$(id -u)" \( "$@" \) 2>/dev/null \
+      | while IFS= read -r p; do idle_since "$p" "$m" && printf '%s\n' "$p"; done
+  done
 }
 
 # ---- Claude Code tasks and leftovers -------------------------------------------------------
@@ -600,6 +720,14 @@ EOF
       row docker-orphans 0 "$(printf '%s\n' "$list" | grep -c .) container(s) of removed checkouts, with their own volumes (size unknown until removed)"
       printf '%s\n' "$list" | awk -F"$US" '{ printf "                    · %s (%s) %s\n", $4, $2, $5 }'
     fi
+    dk_containers >"$W/ct"
+    if [ -s "$W/ct" ]; then
+      dk_mem "$W/mem"
+      row docker-containers 0 "$(grep -c . "$W/ct") container(s), kept unless named — --stop <stack> keeps its volumes, --container <name> deletes a loose or test one and its anonymous volumes"
+      dk_container_details "$W/ct" "$W/mem"
+      n="$(dk_tests_stopped <"$W/ct" | grep -c .)"
+      [ "$n" = 0 ] || row docker-tests 0 "$n stopped container(s) the tests of a checkout started, with their anonymous volumes"
+    fi
     kb=$(( $(dk_df_kb Images) + $(dk_df_kb "Build Cache") ))
     [ "$kb" -lt 1024 ] || row docker-cache "$kb" "unused images and build cache — pulled or rebuilt again on demand"
     n=0; list=""
@@ -656,6 +784,12 @@ EOM
   fi
   list="$(qa_files)"
   [ -z "$list" ] || row qa-logs "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) ck-qa / ck-lite-qa log(s) and run record(s) older than a day"
+  list="$(qa_lanes)"
+  [ -z "$list" ] || { row qa-lanes "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) background-test checkout(s) of ck-code / ck-code-lite no run uses — the next background run makes its own again"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$(human "$(kb_of "$d")") ${d##*/}"; done; }
+  list="$(ck_temp)"
+  [ -z "$list" ] || row ck-temp "$(printf '%s\n' "$list" | kb_list)" "$(printf '%s\n' "$list" | grep -c .) temp folder(s) and file(s) a ck-* script or test suite left when it was stopped"
+  list="$(test_temp)"
+  [ -z "$list" ] || { row test-temp "$(printf '%s\n' "$list" | kb_list)" "temp caches and run folders of test runners (jest, tsx, Playwright, pytest, Flutter, Go), idle — made again on demand"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$(human "$(kb_of "$d")") ${d##*/}"; done; }
   list="$(social_media)"
   [ -z "$list" ] || { row social-media "$(printf '%s\n' "$list" | kb_list)" "rendered video(s), cover(s), frames and captures of published social posts — the scene file stays, ck-social-render rebuilds them"; printf '%s\n' "$list" | while IFS= read -r d; do detail "$d"; done; }
   list="$(demo_videos)"
@@ -788,6 +922,39 @@ $(dk_dangling)
 EOF
       say "docker-orphans — removed $n container(s) and $d volume(s) of removed checkouts$([ "$f" = 0 ] || echo ", $f failed")"
       [ "$r" = 0 ] || say "docker-orphans — kept $r running container(s) (stop them, then clean again)" ;;
+    docker-tests)
+      dk_ready docker-tests || return
+      list="$(dk_containers | dk_tests_stopped)"
+      t="$(printf '%s\n' "$list" | grep -c .)"; n=0
+      # shellcheck disable=SC2086  # a word-split id list
+      [ "$t" = 0 ] || n="$(docker rm -v $list 2>/dev/null | grep -c .)"
+      say "docker-tests — removed $n stopped test container(s)$([ "$n" = "$t" ] || echo ", $((t - n)) failed")" ;;
+    qa-lanes)
+      n=0; f=0; kb0=0
+      while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        kb1="$(kb_of "$d")"; repo="$(g -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+        if [ -n "$repo" ]; then
+          repo="$(dirname -- "$repo")"
+          g -C "$repo" worktree unlock "$d" >/dev/null 2>&1; g -C "$repo" worktree remove --force "$d" >/dev/null 2>&1
+        fi
+        rm -rf -- "$d" "$d.deps" "$d.used" "$d.setup.log" 2>/dev/null
+        if [ ! -e "$d" ]; then n=$((n + 1)); kb0=$((kb0 + kb1)); else f=$((f + 1)); fi
+      done <<EOF
+$(qa_lanes)
+EOF
+      say "qa-lanes — removed $n idle test checkout(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed") (the next background run makes its own again)" ;;
+    ck-temp|test-temp)
+      [ "$key" = ck-temp ] && list="$(ck_temp)" || list="$(test_temp)"
+      n=0; f=0; kb0=0
+      while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        kb1="$(kb_of "$d")"
+        if rm -rf -- "$d" 2>/dev/null && [ ! -e "$d" ]; then n=$((n + 1)); kb0=$((kb0 + kb1)); else f=$((f + 1)); fi
+      done <<EOF
+$list
+EOF
+      say "$key — removed $n item(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed")" ;;
     docker-cache)
       dk_up || { say "docker-cache — Docker is not running, skipped"; return; }
       kb0=$(( $(dk_df_kb Images) + $(dk_df_kb "Build Cache") ))
@@ -907,14 +1074,70 @@ clean_volume() {  # a named dangling volume, by name only
   fi
 }
 
+dk_ready() {  # label → 0 when this machine's own Docker answers; says why not
+  local why
+  dk_up || { say "$1 — Docker is not running, skipped"; return 1; }
+  why="$(dk_local)" || { say "$1 — refused: $why"; return 1; }
+}
+
+stop_stack() {  # a stack, or one container that is in none, by name: stopped, every volume kept
+  local rows ids auto t n always
+  dk_ready "stop $1" || return
+  rows="$(dk_containers | awk -F"$US" -v g="$1" '$2 == g')"
+  [ -n "$rows" ] || { say "stop $1 — no such stack or loose container, nothing stopped"; return; }
+  rows="$(printf '%s\n' "$rows" | awk -F"$US" '$4 == "running" || $4 == "restarting" || $4 == "paused"')"
+  [ -n "$rows" ] || { say "stop $1 — already stopped"; return; }
+  # a container started with --rm is deleted, anonymous volumes included, the moment it stops
+  auto="$(printf '%s\n' "$rows" | awk -F"$US" '$11 == "true"' | grep -c .)"
+  if [ "$auto" = 0 ] && has supabase && printf '%s\n' "$rows" | awk -F"$US" '$13 == "supabase" { s = 1 } END { exit !s }' \
+     && with_deadline 180 supabase stop --project-id "$1"; then
+    say "stop $1 — stopped with supabase stop: its containers are gone, its data volumes kept (supabase start brings it back)"; return
+  fi
+  ids="$(printf '%s\n' "$rows" | awk -F"$US" '$11 != "true" { print $3 }')"
+  t="$(printf '%s\n' "$ids" | grep -c .)"; n=0
+  # shellcheck disable=SC2086  # a word-split id list
+  [ "$t" = 0 ] || n="$(docker stop $ids 2>/dev/null | grep -c .)"
+  say "stop $1 — stopped $n container(s), containers and volumes kept$([ "$n" = "$t" ] || echo ", $((t - n)) failed")"
+  [ "$auto" = 0 ] || say "stop $1 — kept $auto running: started with --rm, stopping would delete it and its anonymous volumes"
+  always="$(printf '%s\n' "$rows" | awk -F"$US" '$11 != "true" && $12 == "always"' | grep -c .)"
+  [ "$always" = 0 ] || say "stop $1 — $always of them start again when Docker restarts (restart policy: always)"
+}
+
+remove_container() {  # one loose container by its exact name, with its anonymous volumes only
+  local row kind grp id st an
+  dk_ready "container $1" || return
+  row="$(dk_containers | awk -F"$US" -v n="$1" '$5 == n')"
+  [ -n "$row" ] || { say "container $1 — no such container, nothing removed"; return; }
+  IFS="$US" read -r kind grp id st _ _ _ _ an _ <<EOF
+$row
+EOF
+  case "$kind" in
+    loose|test) ;;
+    project) say "container $1 — mounts a folder of yours, kept (--stop $1 stops it)"; return ;;
+    *) say "container $1 — belongs to the stack $grp, kept (--stop $grp stops it)"; return ;;
+  esac
+  case "$st" in running|restarting|paused)
+    docker stop "$id" >/dev/null 2>&1 || { say "container $1 — could not be stopped, kept"; return; } ;;
+  esac
+  # no -f: a container that came back up is refused by Docker. One started with --rm is gone already.
+  if docker rm -v "$id" >/dev/null 2>&1 || [ -z "$(docker ps -aq --no-trunc --filter "id=$id" 2>/dev/null)" ]; then
+    say "container $1 — removed with $an anonymous volume(s)"
+  else
+    say "container $1 — could not be removed"
+  fi
+}
+
 # ---- main ----------------------------------------------------------------------------------
 
 CMD="${1:-}"; [ "$#" -eq 0 ] || shift
-KEYS=""; VOLS=""; SESS=""
+KEYS=""; VOLS=""; SESS=""; STOPS=""; CTS=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --root) [ -n "${2:-}" ] || die "--root needs a directory"; add_root "$2"; shift ;;
     --volume) [ -n "${2:-}" ] || die "--volume needs a name"; VOLS="$VOLS $2"; shift ;;
+    --stop|--container)
+      case "${2:-}" in ""|-*|*[!A-Za-z0-9_.-]*) die "$1 needs a name (see ck-disk scan)" ;; esac
+      if [ "$1" = --stop ]; then STOPS="$STOPS $2"; else CTS="$CTS $2"; fi; shift ;;
     --session) case "${2:-}" in [0-9a-f]*) SESS="$SESS $2" ;; *) die "--session needs a task id" ;; esac; shift ;;
     -*) die "unknown option: $1" ;;
     *) KEYS="$KEYS $1" ;;
@@ -938,11 +1161,14 @@ case "$CMD" in
     : >"$W/done"; : >"$W/kept"; : >"$W/fresh"; : >"$W/ue"; : >"$W/um"
     scan ;;
   clean)
-    [ -n "$KEYS$VOLS$SESS" ] || die "clean needs at least one key (see ck-disk scan), --volume <name> or --session <id>"
+    [ -n "$KEYS$VOLS$SESS$STOPS$CTS" ] || die "clean needs at least one key (see ck-disk scan), --stop <stack>, --container <name>, --volume <name> or --session <id>"
     for k in $KEYS; do clean_one "$k"; done
     for v in $VOLS; do clean_volume "$v"; done
-    for v in $SESS; do clean_session "$v"; done ;;
+    for v in $SESS; do clean_session "$v"; done
+    # last on purpose: docker-cache and docker-volumes never sweep what these only just released
+    for v in $STOPS; do stop_stack "$v"; done
+    for v in $CTS; do remove_container "$v"; done ;;
   sessions) sessions_cmd ;;
-  -h|--help|"") sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $CMD (scan|clean|sessions)" ;;
 esac

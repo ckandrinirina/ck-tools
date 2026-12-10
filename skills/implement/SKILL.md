@@ -186,6 +186,8 @@ Do **not** begin Phase 3 until the user explicitly approves.
    exists, append a single line to `## Files Touched`:
    `- (no tests detected) — skipping regression run`. Do not create tests
    just to have something to run.
+   A service container started for the tests carries `--label ck.test="$(git rev-parse --show-toplevel)"`
+   and is removed when the tests are done, pass or fail, by its name only.
 2. **Lint / typecheck:** run only the tools whose config files are present
    (eslint config, tsconfig, ruff config, mypy config, golangci-lint config).
    One command per tool max. Surface failures to the user before Phase 5.

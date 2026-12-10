@@ -22,6 +22,8 @@ gitq() { git -c user.email=t@t -c user.name=t "$@"; }
 # ---- stub docker -----------------------------------------------------------------------
 # $STUB/up present = the daemon answers. $STUB/containers: id|working_dir|state per line.
 # $STUB/orphans: rows of `docker ps -a --format` (id, state, working_dir, project, name).
+# $STUB/inspect: rows of `docker inspect --format` as ck-disk asks for them; $STUB/stats: of
+# `docker stats`. $STUB/stopfail present = `docker stop` fails.
 # Every call is appended to $STUB/calls.
 STUB="$WORK/stub"; mkdir -p "$STUB/bin"
 cat >"$STUB/bin/docker" <<'EOF'
@@ -30,7 +32,11 @@ printf '%s\n' "$*" >>"$STUB/calls"
 [ -f "$STUB/up" ] || exit 1
 case "$1" in
   version) echo 27.0.0 ;;
+  inspect) cat "$STUB/inspect" 2>/dev/null ;;
+  stats) cat "$STUB/stats" 2>/dev/null ;;
+  stop) [ ! -f "$STUB/stopfail" ] || exit 1; shift; for a in "$@"; do echo "$a"; done ;;
   ps)
+    [ "$*" != "ps -aq --no-trunc" ] || { cut -d"$(printf '\037')" -f1 "$STUB/inspect" 2>/dev/null; exit 0; }
     wd=""; run=""; fmt=""
     for a in "$@"; do
       case "$a" in
@@ -196,6 +202,114 @@ has "claude-orphans: removes the orphaned task" "claude-orphans — removed 1 ta
 rm -f "$CH/.claude/sessions/$$.json"; touch -t 202001010000 "$P/-here/$I4.jsonl"
 has "--session: a unique 8-char prefix removes the task" "task 44444444 — removed" "$(CDISK clean --session 44444444 2>&1)"
 has "--session: an unknown id is refused" "no task with id deadbeef" "$(CDISK clean --session deadbeef 2>&1)"
+
+
+# ---- ck-disk: docker-containers -----------------------------------------------------------
+echo "=== ck-disk docker-containers ==="
+touch "$STUB/up"; rm -f "$STUB/orphans"
+ct() { local IFS="$US"; printf '%s\n' "$*"; }   # id state name image created rm restart project workdir supabase testcontainers ck.test ports binds volumes
+{ ct i-web running /app-web-1 web:1 2026-12-01T00:00:00Z false always app "$WORK/roots/repo" "" "" "" "8080 8080 " "" ""
+  ct i-db running /app-db-1 postgres:16 2026-12-01T00:00:00Z false no app "$WORK/roots/repo" "" "" "" "5432 " "" "app_pg "
+  ct i-sb running /supabase_db_shop postgres:15 2026-12-01T00:00:00Z false no shop "" shop "" "" "54322 " "" "supabase_db_shop "
+  ct i-test running /my-test-redis redis:7 2026-12-02T00:00:00Z false no "" "" "" "" "" "6390 " "" "$a64 "
+  ct i-plain exited /cachebox redis:7 2026-12-02T00:00:00Z false no "<no value>" "<no value>" "<no value>" "<no value>" "<no value>" "" "" "boxdata "
+  ct i-bind running /latest-test nginx 2026-12-02T00:00:00Z false no "" "" "" "" "" "" "/host_mnt$WORK/home/site|" ""
+  ct i-rm running /throwaway redis:7 2026-12-02T00:00:00Z true no "" "" "" "" "" "" "" "$b64 "
+  ct i-ckt running /billing-db postgres:16 2026-12-03T00:00:00Z false no "" "" "" "" "$WORK/roots/repo" "" "$WORK/home/site|" ""
+  ct i-tc exited /ryuk testcontainers/ryuk 2026-12-03T00:00:00Z false no "" "" "" true "" "" "" ""
+} >"$STUB/inspect"
+printf '%s\n' "app-web-1${US}100MiB / 2GiB" "app-db-1${US}1.5GiB / 2GiB" "my-test-redis${US}5MiB / 2GiB" >"$STUB/stats"
+: >"$STUB/calls"
+out="$(DISK scan --root "$WORK/roots" 2>&1)"
+has "docker-containers: every container is counted" "9 container(s), kept unless named" "$out"
+has "docker-containers: a stack is one line with its memory, ports and folder" "stack   app — 2 of 2 running, 1.6 GB memory, port(s) 8080 5432, $WORK/roots/repo" "$out"
+has "docker-containers: a Supabase CLI stack is named" "stack   shop — 1 of 1 running, port(s) 54322, Supabase CLI" "$out"
+has "docker-containers: a loose test container shows what a decision needs" "loose   my-test-redis — running, redis:7, created 2026-12-02, port(s) 6390, 5 MB memory, 1 anonymous volume(s) — test by its name" "$out"
+has "docker-containers: a container mounting a home folder is the project's" "project latest-test" "$out"
+has "docker-containers: an ordinary name is not called a test" "loose   cachebox — exited, redis:7, created 2026-12-02, named volume(s) boxdata" "$(grep cachebox <<<"$out")"
+lacks "docker-containers: and carries no test hint" "a hint, not proof" "$(grep cachebox <<<"$out")"
+calls() { grep -E '^(stop|rm|volume rm|compose)' "$STUB/calls"; }
+eq "docker-containers: scan stops and removes nothing" "" "$(calls)"
+has "docker-containers: one a check started is named as a test, with its checkout" "test    billing-db — running, postgres:16, created 2026-12-03, started by the tests of $WORK/roots/repo" "$out"
+has "docker-tests: the stopped test containers are a category" "1 stopped container(s) the tests of a checkout started" "$(grep '^docker-tests' <<<"$out")"
+
+# a category never reaches a running container
+: >"$STUB/calls"; DISK clean docker-orphans docker-cache docker-anon >/dev/null 2>&1
+eq "docker-containers: no category stops or removes one" "" "$(calls)"
+: >"$STUB/calls"; out="$(DISK clean docker-containers 2>&1)"
+has "docker-containers: the row is not a category to clean" "unknown key, skipped" "$out"
+eq "docker-containers: and cleaning it touches nothing" "" "$(calls)"
+
+: >"$STUB/calls"; out="$(DISK clean --stop app 2>&1)"
+eq "--stop: stops that stack only, removes nothing" "stop i-web i-db" "$(calls)"
+has "--stop: says what is kept" "stopped 2 container(s), containers and volumes kept" "$out"
+has "--stop: warns about restart policy always" "1 of them start again when Docker restarts" "$out"
+: >"$STUB/calls"; out="$(DISK clean --stop throwaway 2>&1)"
+eq "--stop: a --rm container is never stopped (it would be deleted)" "" "$(calls)"
+has "--stop: says why it was kept" "started with --rm" "$out"
+: >"$STUB/calls"; out="$(DISK clean --stop ap 2>&1)"
+eq "--stop: a partial name matches nothing" "" "$(calls)"
+has "--stop: an unknown name is reported" "no such stack" "$out"
+has "--stop: a stopped one is left alone" "already stopped" "$(DISK clean --stop cachebox 2>&1)"
+
+: >"$STUB/calls"; out="$(DISK clean docker-tests 2>&1)"
+eq "docker-tests: removes the stopped test container, no running one" "rm -v i-tc" "$(calls)"
+has "docker-tests: reports it" "removed 1 stopped test container(s)" "$out"
+: >"$STUB/calls"; DISK clean --container billing-db >/dev/null 2>&1
+eq "--container: a running test container goes by name, though it mounts a folder" "stop i-ckt,rm -v i-ckt" "$(calls | paste -sd, -)"
+
+# the Supabase CLI stops its own stack; without it, or when it fails, docker stop does
+SB="$WORK/sbin"; mkdir -p "$SB"
+printf '#!/bin/sh\necho "supabase $*" >>"$STUB/calls"\n[ ! -f "$STUB/sbfail" ]\n' >"$SB/supabase"; chmod +x "$SB/supabase"
+SDISK() { env -u DOCKER_HOST HOME="$WORK/home" PATH="$SB:$STUB/bin:$PATH" "$ROOT/bin/ck-disk" "$@"; }
+: >"$STUB/calls"; out="$(SDISK clean --stop shop 2>&1)"
+has "--stop: a Supabase stack goes through supabase stop" "supabase stop --project-id shop" "$(cat "$STUB/calls")"
+lacks "--stop: supabase stop never drops the data" "no-backup" "$(cat "$STUB/calls")"
+eq "--stop: and docker stop is not needed" "" "$(calls)"
+touch "$STUB/sbfail"; : >"$STUB/calls"; SDISK clean --stop shop >/dev/null 2>&1; rm -f "$STUB/sbfail"
+eq "--stop: a failing supabase stop falls back to docker stop" "stop i-sb" "$(calls)"
+: >"$STUB/calls"; SDISK clean --stop app >/dev/null 2>&1
+lacks "--stop: a compose stack never goes through supabase" "supabase stop" "$(cat "$STUB/calls")"
+
+: >"$STUB/calls"; out="$(DISK clean --container my-test-redis 2>&1)"
+eq "--container: stops it, then removes it with its anonymous volumes" "stop i-test,rm -v i-test" "$(calls | paste -sd, -)"
+lacks "--container: never force-removes" "rm -f" "$(cat "$STUB/calls")"
+has "--container: reports it" "container my-test-redis — removed with 1 anonymous volume(s)" "$out"
+: >"$STUB/calls"; DISK clean --container cachebox >/dev/null 2>&1
+eq "--container: a stopped one is removed, its named volume is not" "rm -v i-plain" "$(calls)"
+: >"$STUB/calls"
+has "--container: one of a stack is refused" "belongs to the stack app, kept" "$(DISK clean --container app-db-1 2>&1)"
+has "--container: one mounting a home folder is refused, test name or not" "mounts a folder of yours, kept" "$(DISK clean --container latest-test 2>&1)"
+has "--container: an unknown name is reported" "no such container" "$(DISK clean --container test 2>&1)"
+out="$(env DOCKER_HOST=ssh://far HOME="$WORK/home" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" clean --stop app --container my-test-redis 2>&1)"
+has "--stop: refused on a remote daemon" "stop app — refused: DOCKER_HOST is set to a remote daemon" "$out"
+has "--container: refused on a remote daemon" "container my-test-redis — refused: DOCKER_HOST" "$out"
+eq "--container: none of the refusals touched Docker" "" "$(calls)"
+touch "$STUB/stopfail"; : >"$STUB/calls"; out="$(DISK clean --container my-test-redis 2>&1)"; rm -f "$STUB/stopfail"
+lacks "--container: one that will not stop is not removed" "rm -v" "$(calls)"
+has "--container: and that is reported" "could not be stopped, kept" "$out"
+DISK clean --container '*' >/dev/null 2>&1; eq "--container: a pattern is refused" 2 "$?"
+DISK clean --stop >/dev/null 2>&1; eq "--stop: needs a name" 2 "$?"
+rm -f "$STUB/up" "$STUB/inspect" "$STUB/stats"
+
+# ---- ck-disk: what killed test runs leave -------------------------------------------------
+echo "=== ck-disk test leftovers ==="
+TL="$WORK/left"; mkdir -p "$TL/tmp" "$TL/lanes"; old() { find "$@" -exec touch -h -t 202001010000 {} +; }
+TD() { env HOME="$WORK/home" TMPDIR="$TL/tmp" CK_QA_LANE_DIR="$TL/lanes" PATH="$STUB/bin:$PATH" "$ROOT/bin/ck-disk" "$@" --root "$WORK/roots"; }
+for l in idle busy fresh; do gitq -C "$R" worktree add -q --detach "$TL/lanes/$l" && gitq -C "$R" worktree lock --reason "ck-qa lane" "$TL/lanes/$l" && : >"$TL/lanes/$l.used"; done
+mkdir "$TL/lanes/busy.lock" "$TL/lanes/stranger"; old "$TL/lanes/idle.used" "$TL/lanes/busy.used" "$TL/lanes/stranger"
+mkdir -p "$TL/tmp/ck-qa-start.aBc123" "$TL/tmp/ck-code-smoke.aBc123/d" "$TL/tmp/ck-qa-start.new123" "$TL/tmp/ck-report-mine" "$TL/tmp/jest_dx" "$TL/tmp/pytest-of-me/x" "$TL/tmp/node-compile-cache" "$TL/tmp/myproject"
+echo x >"$TL/tmp/ck-view.aBc123"; echo x >"$TL/tmp/jest_dx/f"; echo x >"$TL/tmp/pytest-of-me/x/live"; echo x >"$TL/tmp/node-compile-cache/live"
+old "$TL/tmp/ck-qa-start.aBc123" "$TL/tmp/ck-code-smoke.aBc123" "$TL/tmp/ck-view.aBc123" "$TL/tmp/ck-report-mine" "$TL/tmp/jest_dx" "$TL/tmp/myproject"
+out="$(TD scan 2>&1)"
+has "qa-lanes: an idle test checkout is listed" "1 background-test checkout(s)" "$out"
+has "ck-temp: what killed runs left is counted" "3 temp folder(s) and file(s)" "$out"
+has "test-temp: an idle runner cache is listed" "jest_dx" "$out"
+lacks "test-temp: one in use is not" "pytest-of-me" "$out"
+TD clean qa-lanes ck-temp test-temp >/dev/null 2>&1
+eq "qa-lanes: only the idle one goes" "busy busy.lock fresh stranger" "$(cd "$TL/lanes" && printf '%s\n' */ | tr -d / | LC_ALL=C sort | paste -sd' ' -)"
+lacks "qa-lanes: and its repository forgets it" "lanes/idle" "$(git -C "$R" worktree list)"
+eq "ck-temp, test-temp: only what was left behind goes" "ck-qa-start.new123 ck-report-mine myproject node-compile-cache pytest-of-me" "$(cd "$TL/tmp" && find . -mindepth 1 -maxdepth 1 ! -name 'v8-compile-cache*' | sed 's|^./||' | LC_ALL=C sort | paste -sd' ' -)"
 
 # ---- ck-tools-report hook ---------------------------------------------------------------
 echo "=== report hook ==="

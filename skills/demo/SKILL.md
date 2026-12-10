@@ -112,7 +112,8 @@ For each broken feature give the command that takes it on, and do not fix anythi
 | a ck-oneshot run still open | `/ck-oneshot:issues "<bug in one line>"` |
 | anything else | `/ck-tools:implement "<bug in one line>"` |
 
-Stop the app if this run started it.
+Stop the app if this run started it, and the services it brought up (`docker compose stop`, never
+`down`: the project's data stays).
 
 ## PHASE 6: KEEP OR DELETE — always asked
 

@@ -10,7 +10,7 @@ effort: medium
 
 Measures every place dev work quietly fills the disk, then frees exactly the categories the
 user selects. Everything a category removes can be rebuilt or downloaded again, or belonged
-to a checkout that no longer exists. Uncommitted, unmerged or in-use work is never touched.
+to a checkout that no longer exists. Docker containers go only one by one, by name. Uncommitted, unmerged or in-use work is never touched.
 
 `ck-disk` (this plugin's `bin/`) does the measuring and the deleting. The safety rules live
 in its code, not in this prose.
@@ -38,10 +38,15 @@ The keys it can print:
 | `worktrees-kept` | report only — worktrees with no commit of their own yet, or finished ones holding ignored files that cannot be rebuilt (`.env`, `*.db`, keys; `node_modules`/build output do not count), with those files named; never offered, never removed |
 | `worktree-builds` | `target/`, `node_modules/`, … in worktrees kept for unmerged, uncommitted or recently touched (last 60 min) work — source and commits stay |
 | `docker-orphans` | stopped containers (and that worktree's own compose volumes) whose working directory no longer exists — running ones are listed, never removed; refused when `DOCKER_HOST` points at a remote daemon or the Docker context is not local, and a directory under an unmounted `/Volumes`, `/mnt` or `/media` is never read as gone |
+| `docker-containers` | every container, kept unless the user names it (1.2): `stack` (compose or Supabase CLI project), `project` (mounts a folder of the user's), `test` (started by a checkout's tests or Testcontainers), `loose` (a plain `docker run`) |
+| `docker-tests` | the stopped `test` containers, with their anonymous volumes |
 | `docker-cache` | images no container uses and the build cache — pulled or rebuilt again on demand |
 | `docker-anon` | anonymous volumes no container uses |
 | `docker-volumes` | **named** volumes no container uses — may hold a dev database; listed, never offered as a group |
 | `vm-trim` | the Colima VM disk on the host: `fstrim` returns space freed inside the VM to macOS |
+| `qa-lanes` | background-test checkouts of ck-code / ck-code-lite in `~/.ck-qa/lanes` that no run holds and none used for an hour — `node_modules` and build output included; the next background run makes its own again |
+| `ck-temp` | temp folders a killed `ck-*` script or test suite left, idle for a day |
+| `test-temp` | temp caches of test runners (jest, tsx, Playwright) idle for an hour, and run folders (Playwright, pytest, Flutter, Go) idle for a day |
 | `qa-logs` | `ck-qa` / `ck-lite-qa` logs and run records older than a day |
 | `demo-videos` | `/ck-tools:demo` recordings in `_ck-demo/` older than `CK_DISK_DEMO_DAYS` (default 7) days — video, report and scenario; the demo is recorded again on demand |
 | `social-media` | `video.mp4`, `cover.png`, frame images and `captures/` of `_ck-social` posts whose every calendar row is `published`, and frame folders a killed render left in the temp folder — the scene file `video.html` stays and `ck-social-render` rebuilds them |
@@ -71,15 +76,29 @@ size, id, folder and first prompt, newest first. Show it as a table, grouped by 
 In the desktop app, when `mcp__ccd_session_mgmt__list_sessions` is available, list the sidebar
 sessions too, with their state and last activity, so the user sees every task in one place.
 
+### 1.2 Containers, one by one
+
+`docker-containers` is never an option of Phase 2's questions. When the scan prints it, show its
+lines grouped, then ask **one** separate `AskUserQuestion` (`multiSelect: true`, at most four options,
+the rest listed for "Other"), with nothing preselected or recommended:
+
+- **Stop** a `stack` or `project` line: frees memory, not disk. Its data stays.
+- **Delete** a `test` or `loose` line, with its anonymous volumes. A database in one is lost; a named volume stays.
+
+Put image, age, ports and memory in each description. A name containing "test" is a hint, not
+proof, and no open connection does not mean unused. A stack is kept unless the user says it is idle.
+Say before they choose that deleted containers, and those `supabase stop` removes, leave images that
+then count as `docker-cache` and named volumes that count as `docker-volumes` on the next scan.
+
 ## PHASE 2: CHOOSE
 
 Ask with **one `AskUserQuestion` call** (`multiSelect: true`), with only the rows the scan
 printed. Each option's label is the key and its size. Group the options into at most four
 questions:
 
-1. **Worktrees, projects and tasks**: the largest four of `worktrees`, `worktree-builds`, `unity-library`, `claude-orphans`, `claude-old`
-2. **Docker**: `docker-orphans`, `docker-cache`, `docker-anon`, `vm-trim`
-3. **Caches and leftovers**: the largest four of `qa-logs`, `unity-build-cache`, `unity-cache`,
+1. **Worktrees, projects and tasks**: the largest four of `qa-lanes`, `worktrees`, `worktree-builds`, `unity-library`, `claude-orphans`, `claude-old`
+2. **Docker**: the largest four of `docker-cache`, `docker-anon`, `docker-tests`, `docker-orphans`, `vm-trim`
+3. **Caches and leftovers**: the largest four of `test-temp`, `ck-temp`, `qa-logs`, `unity-build-cache`, `unity-cache`,
    `unity-assetstore`, `claude-temp`, `claude-side`, `claude-versions`, `plugin-cache`,
    `playwright-old`, `replicate-cache`, `social-media`, `demo-videos`
 4. **Package managers**: the largest four of `npm`, `pnpm`, `yarn`, `brew`, `pip`, `uv`
@@ -107,11 +126,12 @@ is removed only when the user names it.
 ck-disk clean worktrees docker-cache npm
 ck-disk clean --volume old-project_pgdata
 ck-disk clean --session 8c93f173
+ck-disk clean --stop old-shop --container my-test-redis
 df -h /
 ```
 
-Only the selected keys, plus `--volume <name>` for each named volume and `--session <id>` for
-each task the user typed. Then
+Only the selected keys, plus `--volume <name>` for each named volume, `--session <id>` for each
+task, and `--stop <stack>` or `--container <name>` for each container line the user picked. Then
 report what `ck-disk` printed and the free space before and after.
 
 ## PHASE 4: PREVENT
@@ -120,7 +140,9 @@ Close with the settings that stop the regrowth, and include only the ones that a
 
 - **ck-code / ck-code-lite** remove the stopped containers and unused volumes their QA runs
   created, prune their own logs after 7 days (`CK_QA_KEEP_DAYS`), and free a worktree's
-  containers when they reclaim or remove it. `/ck-code:doctor` warns on a removed worktree's
+  containers when they reclaim or remove it. Each build ends with `ck-qa tidy` (`ck-lite-qa tidy`),
+  which removes the tests' containers and the background checkout, so `docker-tests` and `qa-lanes`
+  only fill when a session was stopped before it. `/ck-code:doctor` warns on a removed worktree's
   containers.
 - **Colima**: the VM disk grows to its `disk:` size in `~/.colima/default/colima.yaml` and
   never shrinks by itself. Suggest running `/ck-tools:disk-clean` with `vm-trim` after big
@@ -139,6 +161,7 @@ Close with the settings that stop the regrowth, and include only the ones that a
 
 - **Never delete anything the user did not select** in Phase 2 — one selection, one `ck-disk clean` call, nothing added afterwards.
 - **Never run `docker system prune`, `docker volume prune` or `docker compose down -v` yourself** — they reach named volumes that hold dev databases; Docker goes through `ck-disk` keys only.
+- **Never stop or delete a container with `docker` yourself**, and never `docker compose down` — it detaches anonymous volumes, so a database in one looks empty on the next start. Use `--stop` and `--container`, with names the user picked.
 - **Never remove a named Docker volume the user did not name** — `docker-volumes` is never a group option.
 - **Never delete anything under `~/.claude` with `rm`** — tasks go only through `claude-orphans`, `claude-old` or `--session <id>`, which keep `memory/` and every live task.
 - **Never delete or archive a desktop sidebar session the user did not name** — archive through the app's own tool, never delete.
