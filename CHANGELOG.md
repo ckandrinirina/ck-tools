@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.4.1] — 2026-12-10
+
+### Fixed
+- **disk-clean**: containers are no longer invisible (#1). The scan lists every one, running or not, as a `stack` (compose or Supabase CLI), a `project` container (mounts a folder of yours) or a `loose` one (plain `docker run`), with image, age, ports, memory and volumes. `ck-disk clean --stop <stack>` stops a stack and keeps its volumes, through `supabase stop` where the CLI is installed; `--container <name>` deletes one loose container with its anonymous volumes. Both act only on an exact name: no category touches a running container, and one that belongs to a stack or mounts your folder is never deleted.
+- **disk-clean**: what a stopped test run leaves is now found. `qa-lanes` lists the background test checkouts of ck-code and ck-code-lite (gigabytes of `node_modules` per project), `docker-tests` the stopped containers tests started, `ck-temp` the folders of killed `ck-*` scripts and suites, and `test-temp` the idle temp caches of jest, tsx, Playwright, pytest, Flutter and Go.
+
+### Changed
+- **implement**, **pentest**, **demo**: they stop or remove the services and containers they started, and label test containers so `disk-clean` can tell them from yours.
+
 ## [3.4.0] — 2026-12-09
 
 ### Added
