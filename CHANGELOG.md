@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.5.1] — 2026-12-10
+
+### Fixed
+- **disk-clean**: `ck-disk` could, rarely, read a match as "not found" (a `pipefail` race behind `grep -q`), which could make the temp folder of a running session look abandoned, or a Docker volume look unknown. The checks no longer depend on that pipe.
+- **malagasy**: the same race could let `ck-mg` add a word already in the dictionary.
+- **tests**: the smoke suite runs shellcheck on every shell script.
+
 ## [3.5.0] — 2026-12-10
 
 ### Added
