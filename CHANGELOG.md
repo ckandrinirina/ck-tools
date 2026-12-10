@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.5.0] — 2026-12-10
+
+### Added
+- **guide-pdf**: new skill (#2). Turns `docs/spec.md` into an illustrated landscape PDF guide anyone can understand: roles with one fixed colour each, the journey as a numbered flow, phone and desktop mockups, the money, who sees which personal data, what happens when things go wrong, first version and later. One example runs through every page, pages that do not apply are skipped, and example amounts and assumed defaults are marked. Run it again after a spec change and only the affected pages change.
+- **guide-pdf**: `ck-guide-render` exports the guide with headless Chrome, needs no PDF library, and writes one preview image per page on every platform. It refuses to export a page with cut, overlapping or tiny text, an arrow over text or with a missing end, an unfilled placeholder, or a file loaded from outside. `ck-guide-render clean` removes the previews, and `ck-disk scan` finds a forgotten folder.
+
+### Changed
+- **spec**: the hand-off also prints the `/ck-tools:guide-pdf` line.
+
 ## [3.4.1] — 2026-12-10
 
 ### Fixed
