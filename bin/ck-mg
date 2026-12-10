@@ -54,7 +54,7 @@ case "$cmd" in
     f="$LIB/dictionary/$file.tsv"; mkdir -p "$LIB/dictionary"
     [ -s "$f" ] || printf '%s\n' "$HEADER" >"$f"
     mg="$(clean "$1")"; [ -n "$mg" ] || die "empty Malagasy term"
-    if cut -f1 "$f" | grep -qixF -- "$mg"; then die "'$mg' is already in dictionary/$file.tsv — edit that row instead"; fi
+    if grep -qixF -- "$mg" <<<"$(cut -f1 "$f")"; then die "'$mg' is already in dictionary/$file.tsv — edit that row instead"; fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\tlearned\t%s\n' "$mg" "$(clean "$2")" "$(clean "$3")" \
       "$(clean "$4")" "$(clean "$5")" "$(clean "$6")" "$(date +%F)" >>"$f"
     echo "added '$mg' → dictionary/$file.tsv" ;;

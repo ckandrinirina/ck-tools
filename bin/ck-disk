@@ -567,7 +567,7 @@ idle_entries() {  # dir depth minutes
     [ -n "$e" ] || continue
     [ -z "$(find "$e" -mmin -"$3" -print 2>/dev/null | head -1)" ] || continue
     for id in $(printf '%s\n' "${e#"$1"}" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'); do
-      printf '%s\n' "$live" | grep -qxF -- "$id" && continue 2
+      grep -qxF -- "$id" <<<"$live" && continue 2
     done
     echo "$e"
   done
@@ -914,7 +914,7 @@ EOF
         if ($3 == c) print c }' | sort -u)"
       d=0
       while IFS="$US" read -r vol pj; do
-        [ -n "$pj" ] && printf '%s\n' "$v" | grep -qx -- "$pj" || continue
+        [ -n "$pj" ] && grep -qx -- "$pj" <<<"$v" || continue
         [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$pj" 2>/dev/null)" ] || continue
         if docker volume rm "$vol" >/dev/null 2>&1; then d=$((d + 1)); else f=$((f + 1)); fi
       done <<EOF
@@ -1067,7 +1067,7 @@ EOF
 
 clean_volume() {  # a named dangling volume, by name only
   dk_up || { say "volume $1 — Docker is not running, skipped"; return; }
-  if dk_dangling | cut -d "$US" -f1 | grep -qx -- "$1"; then
+  if grep -qx -- "$1" <<<"$(dk_dangling | cut -d "$US" -f1)"; then
     docker volume rm "$1" >/dev/null 2>&1 && say "volume $1 — removed" || say "volume $1 — could not be removed"
   else
     say "volume $1 — not a dangling volume (in use or missing), kept"
