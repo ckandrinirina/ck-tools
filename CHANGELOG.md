@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.5.2] — 2026-12-11
+
+### Added
+- **malagasy**: `ck-mg fix <wrong> <right> <why>` saves a spelling fix in the dictionary and in the corrections log in one call. A new word is added, a known one gets the misspelling under `not:`, and a misspelled entry is corrected where it is. An entry confirmed by a reference dictionary is never renamed in silence.
+- **malagasy**: a reminder hook. When Claude writes Malagasy text into an app, in a locale file (`mg.json`, `values-mg/`, `mg.lproj`…) or straight into a page, it is told to check it with this skill before calling the work done, whatever skill or plugin is building.
+- **malagasy**: rules for app text: keys, placeholders and plurals stay untouched, one term per concept in the whole app, short buttons.
+
+### Fixed
+- **malagasy**: a spelling fix now always reaches the dictionary, whether you or the skill made it. Before, it only went to the corrections log, and only when you edited text the skill had written.
+
+### Changed
+- **implement, social**: Malagasy text and its corrections follow the same path.
+
 ## [3.5.1] — 2026-12-10
 
 ### Fixed
