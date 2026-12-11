@@ -1,10 +1,10 @@
 // ck-tools mod: a status row and the weekly plan-limit pace above the prompt, in every session
-// (Claude Code ≥ 2.1.287).
+// (Claude Code ≥ 2.1.334).
 //
 // Nothing here is load-bearing: the skills never call it, and under --bare, --safe-mode or
 // disableAllHooks the band is simply absent.
 //
-//   status row         git branch and diff, model, context fill, session time: the status line
+//   status row         git branch and diff, model, context fill, prompt cache, session time
 //   session.measure    records each new weekly reading, toasts at thresholds
 //   AbovePrompt band   the status row, then the weekly use, pace and reset; other bands below
 //   disk warning       df on the session's volume once per disk_check_every (hourly while low),
@@ -22,8 +22,9 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register, RenderNode } from "claude-code";
 
 import type { Alerted, Reading, Snapshot } from "./logic";
-import type { Status } from "./status";
+import type { Cache, Status } from "./status";
 import {
+  cacheText,
   ctxColor,
   modelName,
   parseGitStatus,
@@ -177,6 +178,9 @@ async function record(
   if (changed) await $.store.set("alerts", after);
 }
 
+const cacheOf = (c: Cache | undefined): Cache | undefined =>
+  c && { expiresAt: c.expiresAt, recacheTokens: c.recacheTokens };
+
 // The status row's figures, read again. Git is throttled and fails quietly outside a repo; the
 // model and the context come from the engine and are free.
 async function refreshStatus(
@@ -197,6 +201,7 @@ async function refreshStatus(
     const u = await $.session.usage();
     next.ctx = u.context.percent;
     next.startedAt = u.startedAt;
+    next.cache = cacheOf(u.promptCache);
   } catch {
     // No figures yet.
   }
@@ -303,6 +308,10 @@ export const register: Register = (on, options) => {
         const percent = e.context.percent;
         await update($, status, (s) => (s ? { ...s, ctx: percent } : s));
       }
+      if (e.changed.includes("promptCache") && statusOn) {
+        const cache = cacheOf(e.promptCache);
+        await update($, status, (s) => (s ? { ...s, cache } : s));
+      }
     } catch {
       // A failed store or toast must not stop the measure chain.
     }
@@ -382,7 +391,7 @@ export const register: Register = (on, options) => {
       </Text>
     );
 
-    // ---- the status row: ⎇ main +4 −0 ↑1 │ ◆ Opus 5.5 │ ctx ▰▱▱▱▱▱ 12% │ ◷ 1h05m
+    // ---- the status row: ⎇ main +4 −0 ↑1 │ ◆ Opus 5.5 │ ctx ▰▱▱▱▱▱ 12% │ cache 42m │ ◷ 1h05m
     const segs: { el: RenderNode; width: number }[] = [];
     if (s?.git) {
       const g = s.git;
@@ -460,6 +469,16 @@ export const register: Register = (on, options) => {
         width: 12 + pct.length,
       });
     }
+    const cache = cacheText(s?.cache, t);
+    if (cache)
+      segs.push({
+        el: (
+          <Text key="cache" color={cache.isWarning ? "warning" : undefined} dimColor={!cache.isWarning}>
+            {cache.text}
+          </Text>
+        ),
+        width: cache.text.length,
+      });
     // ---- disk space, only while it runs short: ⛁ 8.2 GB free · /ck-tools:disk-clean
     const d = diskOn ? await read($, disk) : null;
     const dLevel = d ? diskLevel(d, diskLow) : "ok";

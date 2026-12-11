@@ -81,4 +81,6 @@ savings need no configuration on the skill side. Full contract and the reason a 
 - **`/effort`** — your baseline level, now saved **per model**. A skill's own `effort:`
   frontmatter still overrides it for that turn.
 - **`/loop`** — re-run a prompt or slash command on an interval (or self-paced); useful for
-  watching a long `dependency-upgrade` cycle settle.
+  watching a long `dependency-upgrade` cycle settle. A skill that declares `allowed-tools` or
+  hooks asks at each scheduled run: add `"Skill(<plugin>:<skill>)"` to `permissions.allow` to let
+  it run unattended (Claude Code ≥ 2.1.325).

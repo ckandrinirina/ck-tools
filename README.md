@@ -95,12 +95,14 @@ A mod (in-process hooks module, `hooks/mod/`) draws a status row and your Claude
 limit above the prompt, on one line when the terminal is wide enough and on two when it isn't:
 
 ```
-⎇ main +4 −0 ↑1 ?2 │ ◆ Opus 5.5 │ ctx ▰▱▱▱▱▱ 12% │ ◷ 1h05m │ 7d █████░░░ 61% ✓ safe · ~71% at reset · resets 22h57m
+⎇ main +4 −0 ↑1 ?2 │ ◆ Opus 5.5 │ ctx ▰▱▱▱▱▱ 12% │ cache 42m │ ◷ 1h05m │ 7d █████░░░ 61% ✓ safe · ~71% at reset · resets 22h57m
 ```
 
 **Status row**: the git branch (`@<sha>` when detached), lines added and removed against `HEAD`,
 commits ahead `↑` and behind `↓` its upstream, untracked files `?`; the model; how full the
-context window is (green under 50%, amber under 80%, red after); how long the session has run.
+context window is (green under 50%, amber under 80%, red after); when the prompt cache expires if nothing is sent
+(`cache 42m`, amber in the last 5 minutes), then what the next prompt has to write again
+(`cache cold · 120K to rewrite`); how long the session has run.
 Git is read at the end of every turn and once a minute, never more than every 5 seconds. It
 is the status line itself: a separate status-line script in your `statusLine` setting is no longer needed.
 
@@ -151,7 +153,7 @@ across every session on the machine.
   the first response of a session. The last reading is kept in the plugin store, so a new session
   draws it at once, marked `(as of 12m ago)`. Off a subscription the band stays empty.
 
-Needs Claude Code 2.1.287 or later (mods; `engines` in `plugin.json`); tested with 2.1.330. Under `--bare`, `--safe-mode` or
+Needs Claude Code 2.1.334 or later (mods; `engines` in `plugin.json`); tested with 2.1.337. Under `--bare`, `--safe-mode` or
 `disableAllHooks` the band is simply absent. `claude plugin validate .` and
 `claude plugin test .` check it offline (`tests/mod/`), and CI runs both.
 

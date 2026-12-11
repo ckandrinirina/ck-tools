@@ -19,6 +19,8 @@ declare module "claude-code" {
         model: string;
         ctx?: number;
         startedAt?: number;
+        // The prompt cache: when it expires, and the tokens a cold one writes again.
+        cache?: { expiresAt?: number; recacheTokens?: number };
       } | null;
       // The last free-space reading of the session's disk, shared through the store.
       disk: { freeKb: number; totalKb: number; at: number } | null;

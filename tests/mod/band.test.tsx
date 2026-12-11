@@ -1,5 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
-import type { CommandRunInput, On, ProcessRunResult, SessionRateLimit } from "claude-code";
+import type { CommandRunInput, On, ProcessRunResult, SessionPromptCache, SessionRateLimit } from "claude-code";
 
 // session.start no longer waits for git: let its background status refresh land.
 type Timers = { setTimeout: (f: () => void, ms: number) => unknown };
@@ -52,7 +52,7 @@ function session(
   on: On,
   limits: SessionRateLimit[],
   saved: Record<string, unknown> = {},
-  started: { startedAt: number; percent?: number } = { startedAt: NOW },
+  started: { startedAt: number; percent?: number; cache?: SessionPromptCache } = { startedAt: NOW },
 ) {
   const toasts: string[] = [];
   mock.clock(on, { now: NOW });
@@ -66,6 +66,7 @@ function session(
       startedAt: started.startedAt,
       context: { window: 200000, percent: started.percent },
       rateLimits: limits,
+      promptCache: started.cache,
     },
   }));
   on("command.register", (_$, e) => ({ value: { command: e.name } }));
@@ -280,6 +281,15 @@ test("on desktop the bars are Svg pills and the separators dots; the terminal ke
   const term = await $.ui.mount(BAND as never);
   expect(await term.find({ type: "Svg" })).toBeUndefined();
   expect(await term.find({ text: /█/ })).toBeDefined();
+});
+
+test("the status row says when the prompt cache expires", async ($, on) => {
+  const cache = { isWarm: true, ttl: "1h", expiresAt: NOW + 52 * 60_000 } as const;
+  session(on, LIMITS, {}, { startedAt: NOW, percent: 15, cache });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/p" });
+  await settled();
+  const ui = await $.ui.mount(BAND as never);
+  expect(await ui.find({ text: "cache 52m" })).toBeDefined();
 });
 
 // ---- disk space

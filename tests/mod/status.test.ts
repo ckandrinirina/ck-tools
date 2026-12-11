@@ -1,6 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
 import {
+  cacheText,
   ctxColor,
   modelName,
   parseGitStatus,
@@ -75,4 +76,18 @@ test("pillSvg fills its share in the verdict's color and clamps", () => {
   expect(pillSvg(0, "success", 80)).not.toContain("#3fb950");
   expect(pillSvg(250, "error", 80)).toContain('<rect width="80" height="8" rx="4" fill="#e5534b"/>');
   expect(pillSvg(Number.NaN, "nope", 80)).toMatch(/^<svg .*<\/svg>$/);
+});
+
+test("the cache segment counts down, warns when close, and prices a cold one", () => {
+  const now = 1_000_000;
+  expect(cacheText(undefined, now)).toBeUndefined();
+  expect(cacheText({ expiresAt: now + 42.5 * 60_000 }, now)).toEqual({ text: "cache 42m", isWarning: false });
+  expect(cacheText({ expiresAt: now + 30_000 }, now)).toEqual({ text: "cache 1m", isWarning: true });
+  expect(cacheText({ expiresAt: now - 1, recacheTokens: 120_400 }, now)).toEqual({
+    text: "cache cold · 120K to rewrite",
+    isWarning: true,
+  });
+  // Nothing cached, or too little to matter.
+  expect(cacheText({ recacheTokens: 9_000 }, now)).toBeUndefined();
+  expect(cacheText({}, now)).toBeUndefined();
 });

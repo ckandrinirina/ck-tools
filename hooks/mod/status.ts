@@ -17,7 +17,12 @@ export type Status = {
   model: string;
   ctx?: number;
   startedAt?: number;
+  cache?: Cache;
 };
+
+// The main conversation's prompt cache, as the engine reports it: when it expires unless a
+// request reads it first, and what the next request writes again once it has.
+export type Cache = { expiresAt?: number; recacheTokens?: number };
 
 const FAMILY = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?/;
 
@@ -63,6 +68,25 @@ export function parseShortstat(out: string): { added: number; removed: number } 
 // Context fill: green under half, amber under 80%, red after — where autocompaction looms.
 export function ctxColor(percent: number): string {
   return percent < 50 ? "success" : percent < 80 ? "warning" : "error";
+}
+
+// Minutes left under which the cache segment turns amber.
+const CACHE_SOON_MIN = 5;
+// A cold cache this small costs next to nothing to write again: not worth a segment.
+const CACHE_COLD_MIN_TOKENS = 20_000;
+
+// "cache 42m" while warm, "cache cold · 120K to rewrite" after, undefined with nothing to say.
+export function cacheText(
+  c: Cache | undefined,
+  now: number,
+): { text: string; isWarning: boolean } | undefined {
+  if (c?.expiresAt !== undefined && c.expiresAt > now) {
+    const min = Math.max(1, Math.floor((c.expiresAt - now) / 60_000));
+    return { text: `cache ${min}m`, isWarning: min < CACHE_SOON_MIN };
+  }
+  const again = c?.recacheTokens ?? 0;
+  if (again < CACHE_COLD_MIN_TOKENS) return undefined;
+  return { text: `cache cold · ${Math.round(again / 1000)}K to rewrite`, isWarning: true };
 }
 
 export function sessionText(startedAt: number, now: number): string {
