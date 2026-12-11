@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.6.0] — 2026-12-11
+
+### Added
+- **status row**: when the prompt cache expires if nothing is sent (`cache 42m`, amber in the last 5 minutes), then what the next prompt has to write again (`cache cold · 120K to rewrite`).
+
+### Changed
+- **docs**: how to let a skill run unattended in `/loop`, which now asks for approval at each run.
+- **plugin.json**: needs Claude Code 2.1.334 or later. An older Claude Code keeps the last version that fits it.
+
 ## [3.5.2] — 2026-12-11
 
 ### Added
