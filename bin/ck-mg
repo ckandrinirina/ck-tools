@@ -9,9 +9,20 @@
 #   ck-mg add-term <file> <mg> <en> <fr> <domain> <note> <source>
 #                                    append one row to dictionary/<file>.tsv (status: learned);
 #                                    refused when the same Malagasy term is already in that file
-#   ck-mg log <before> <after> <why> append one correction to corrections/YYYY-MM.tsv
+#   ck-mg fix <wrong> <right> <why> [<file> <en> <fr> <domain> [<source>]]
+#                                    a misspelled word or term: logs the correction AND writes the
+#                                    right spelling to the dictionary, with `not: <wrong>` in its
+#                                    note. A row that already holds either spelling is corrected in
+#                                    place. <source> is `user` (default → status learned) or a URL
+#                                    (→ proposed; verified for a reference dictionary)
+#   ck-mg log <before> <after> <why> append one correction to corrections/YYYY-MM.tsv, no
+#                                    dictionary entry — for grammar, word order and whole sentences
 #   ck-mg pending                    what is learned but not yet pushed (git status + diff stat)
 #   ck-mg push <message>             commit everything learned and push it
+#
+#   ck-mg hook                       PostToolUse(Write|Edit) hook: when the file just written holds
+#                                    Malagasy app text, reminds the model to check it with the
+#                                    malagasy skill. Reads the event on stdin, always exits 0
 #
 # The folder is CK_MALAGASY_LIB, else ~/.ck/malagasy-library. CK_MALAGASY_REPO overrides the
 # remote (default https://github.com/ckandrinirina/malagasy-library.git). Tabs and newlines in
@@ -24,6 +35,30 @@ HEADER=$'mg\ten\tfr\tdomain\tnote\tsource\tstatus\tadded'
 
 die() { echo "ck-mg: $*" >&2; exit 1; }
 clean() { printf '%s' "$1" | tr '\t\r\n' '   ' | sed 's/  */ /g; s/^ //; s/ $//'; }
+log_fix() { # BEFORE AFTER WHY → one row of this month's corrections
+  local f; f="$LIB/corrections/$(date +%Y-%m).tsv"; mkdir -p "$LIB/corrections"
+  [ -s "$f" ] || printf 'before\tafter\twhy\tdate\n' >"$f"
+  printf '%s\t%s\t%s\t%s\n' "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(date +%F)" >>"$f"
+}
+row_file() { # TERM → the first dictionary file with a row for it (letter case ignored)
+  local f
+  for f in "$LIB"/dictionary/*.tsv; do
+    [ -f "$f" ] || continue
+    if grep -qixF -- "$1" <<<"$(cut -f1 "$f" | tail -n +2)"; then printf '%s' "$f"; return 0; fi
+  done
+  return 1
+}
+row_of() { # FILE TERM → that row
+  local n; n="$(cut -f1 "$1" | grep -nixF -- "$2" | head -1 | cut -d: -f1)"
+  sed -n "${n}p" "$1"
+}
+put_row() { # FILE TERM ROW → replace the row of TERM by ROW; an empty ROW deletes it
+  local n tmp; n="$(cut -f1 "$1" | grep -nixF -- "$2" | head -1 | cut -d: -f1)"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/ck-mg.XXXXXX")"
+  ROW="$3" awk -v n="$n" 'NR != n { print; next } ENVIRON["ROW"] != "" { print ENVIRON["ROW"] }' "$1" >"$tmp" \
+    && cat "$tmp" >"$1"
+  rm -f "$tmp"
+}
 need_lib() { [ -d "$LIB/.git" ] || die "no library at $LIB — run: ck-mg sync"; }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift
@@ -59,12 +94,79 @@ case "$cmd" in
       "$(clean "$4")" "$(clean "$5")" "$(clean "$6")" "$(date +%F)" >>"$f"
     echo "added '$mg' → dictionary/$file.tsv" ;;
 
+  fix)
+    need_lib
+    case $# in 3|7|8) ;; *) die "fix needs: <wrong> <right> <why> [<file> <en> <fr> <domain> [<source>]]" ;; esac
+    wrong="$(clean "$1")"; right="$(clean "$2")"; why="$3"
+    file="${4:-general}"; en="$(clean "${5:-}")"; fr="$(clean "${6:-}")"; domain="$(clean "${7:-general}")"; src="$(clean "${8:-user}")"
+    [ -n "$wrong" ] && [ -n "$right" ] || die "fix needs the wrong and the right spelling"
+    [ "$wrong" != "$right" ] || die "'$wrong' and '$right' are the same"
+    case "$file" in *[!a-z0-9-]*|'') die "file name must be lowercase letters, digits, hyphens";; esac
+    [ "$(wc -w <<<"$right")" -le 4 ] || die "fix takes one word or term, not a sentence — one call per misspelled word, and \`ck-mg log\` for the sentence"
+    case "$src" in
+      user) status=learned ;;
+      *tenymalagasy.org*|*mg.wiktionary.org*) status=verified ;;
+      *) status=proposed ;;
+    esac
+    wf="$(row_file "$wrong" || true)"; rf="$(row_file "$right" || true)"
+    # A reference dictionary's spelling is never renamed in silence. Only a case change of the
+    # same word finds one row for both spellings.
+    if [ -n "$wf" ] && [ "$(row_of "$wf" "$wrong" | cut -f7)" = verified ] && [ "$wf:$(row_of "$wf" "$wrong")" != "${rf:-none}:$([ -z "$rf" ] || row_of "$rf" "$right")" ]; then
+      die "'$wrong' is verified in dictionary/$(basename "$wf") ($(row_of "$wf" "$wrong" | cut -f6)) — nothing written; ask the user, then edit that row"
+    fi
+    log_fix "$wrong" "$right" "$why"
+    from="${rf:-$wf}"; key="$right"; [ -n "$rf" ] || key="$wrong"
+    if [ -n "$from" ]; then
+      old="$(row_of "$from" "$key")"
+      new="$(OLD="$old" R="$right" W="$wrong" EN="$en" FR="$fr" SRC="$src" ST="$status" D="$(date +%F)" awk 'BEGIN {
+        n = split(ENVIRON["OLD"], c, "\t"); for (i = n + 1; i <= 8; i++) c[i] = ""
+        c[1] = ENVIRON["R"]
+        if (c[2] == "") c[2] = ENVIRON["EN"]
+        if (c[3] == "") c[3] = ENVIRON["FR"]
+        have = 0; p = index(c[5], "not: ")
+        if (p) { m = split(substr(c[5], p + 5), w, /, */); for (i = 1; i <= m; i++) if (tolower(w[i]) == tolower(ENVIRON["W"])) have = 1 }
+        if (!have) c[5] = p ? c[5] ", " ENVIRON["W"] : (c[5] == "" ? "" : c[5] "; ") "not: " ENVIRON["W"]
+        rank["proposed"] = 1; rank["learned"] = 2; rank["verified"] = 3
+        if (rank[ENVIRON["ST"]] > rank[c[7]]) { c[7] = ENVIRON["ST"]; c[6] = ENVIRON["SRC"] }
+        if (c[8] == "") c[8] = ENVIRON["D"]
+        for (i = 1; i <= 8; i++) printf "%s%s", c[i], (i < 8 ? "\t" : "")
+      }')"
+      put_row "$from" "$key" "$new"
+      # Both spellings had a row: the wrong one goes.
+      if [ -n "$rf" ] && wf="$(row_file "$wrong")" && [ "$(tr '[:upper:]' '[:lower:]' <<<"$wrong")" != "$(tr '[:upper:]' '[:lower:]' <<<"$right")" ]; then
+        put_row "$wf" "$wrong" ""
+      fi
+      echo "updated '$right' (not: $wrong) → dictionary/$(basename "$from")"
+    else
+      f="$LIB/dictionary/$file.tsv"; mkdir -p "$LIB/dictionary"
+      [ -s "$f" ] || printf '%s\n' "$HEADER" >"$f"
+      printf '%s\t%s\t%s\t%s\tnot: %s\t%s\t%s\t%s\n' "$right" "$en" "$fr" "$domain" "$wrong" "$src" "$status" "$(date +%F)" >>"$f"
+      echo "added '$right' (not: $wrong) → dictionary/$file.tsv"
+    fi ;;
+
   log)
     need_lib; [ $# -eq 3 ] || die "log needs: <before> <after> <why>"
-    f="$LIB/corrections/$(date +%Y-%m).tsv"; mkdir -p "$LIB/corrections"
-    [ -s "$f" ] || printf 'before\tafter\twhy\tdate\n' >"$f"
-    printf '%s\t%s\t%s\t%s\n' "$(clean "$1")" "$(clean "$2")" "$(clean "$3")" "$(date +%F)" >>"$f"
+    log_fix "$1" "$2" "$3"
     echo "logged → corrections/$(date +%Y-%m).tsv" ;;
+
+  hook)
+    command -v jq >/dev/null 2>&1 || exit 0
+    input="$(cat)"
+    file="$(jq -r '.tool_input.file_path // empty' <<<"$input" 2>/dev/null)" || exit 0
+    text="$(jq -r '[.tool_input.content?, .tool_input.new_string?, (.tool_input.edits[]?.new_string)] | map(select(. != null)) | join("\n")' <<<"$input" 2>/dev/null)" || exit 0
+    [ -n "$file" ] && [ -n "$text" ] || exit 0
+    # Not app text: the library itself, posts (the social skill checks them), plans and docs.
+    case "$file" in "$LIB"/*|*/_ck-social/*|*/_ck-code/*|*/_ck-code-lite/*|*/.ck-oneshot/*|*/SKILL.md|*/CHANGELOG.md) exit 0 ;; esac
+    hit=""
+    # A locale file: mg.json, mg/common.json, strings.mg.ts, app_mg.arb, values-mg/, mg.lproj, mg_MG.po
+    if grep -qE '(^|[/._-])mg([_-]r?MG)?(\.(json5?|ya?ml|ts|tsx|js|mjs|cjs|po|arb|php|properties|xlf|xliff|resx|strings|toml|ftl|lproj/.*)|/[^/]+\.(json5?|ya?ml|ts|js|mjs|cjs|po|ftl|php|xml|toml))$' <<<"$file"; then hit=1; fi
+    # Or Malagasy written straight into a page: three different words no other language shares.
+    if [ -z "$hit" ]; then
+      n="$(sed "s/$(printf '\342\200\231')/'/g" <<<"$text" | tr '[:upper:]' '[:lower:]' | grep -owE "amin'ny|an'ny|tsy|misy|ianao|ianareo|izany|izay|azafady|rehefa|satria|mbola|hoe|ary|raha|anarana|misaotra|tongasoa|hiditra|hivoaka|ampidiro|tsindrio|safidio|teny|vaovao|hafatra|tenimiafina|mpampiasa|fandoavana|lasa|ity|ireo" | sort -u | grep -c . || true)"
+      [ "${n:-0}" -ge 3 ] && hit=1
+    fi
+    [ -n "$hit" ] || exit 0
+    jq -n --arg f "$file" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: ("ck-tools: " + $f + " now holds Malagasy text a user will read. Unless this text already went through it, check it with the ck-tools:malagasy skill (`check " + $f + "`) before you call the work done — once, after the last of the Malagasy files is written. Without the Skill tool, name the file in your final report as Malagasy text to check.")}}' ;;
 
   pending)
     need_lib
@@ -79,5 +181,5 @@ case "$cmd" in
     git -C "$LIB" pull --rebase --quiet
     git -C "$LIB" push --quiet && echo "pushed: $*" ;;
 
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || exit 2 ;;
+  *) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || exit 2 ;;
 esac

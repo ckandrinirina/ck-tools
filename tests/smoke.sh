@@ -412,6 +412,30 @@ has "ck-mg: a duplicate term is refused" "already in dictionary/tech.tsv" "$(MG 
 has "ck-mg: a bad file name is refused" "lowercase" "$(MG add-term ../x a b c d e f 2>&1)"
 has "ck-mg: lookup finds the term" "dictionary/tech.tsv" "$(MG lookup rindrambaiko 2>&1)"
 has "ck-mg: log" "logged" "$(MG log 'teny taloha' 'teny vaovao' 'word order' 2>&1)"
+TSV="$WORK/mglib/dictionary"
+has "ck-mg fix: a new word goes to the dictionary" "added 'fampiharana' (not: fampiarana) → dictionary/tech.tsv" "$(MG fix fampiarana fampiharana spelling tech app application tech 2>&1)"
+eq "ck-mg fix: the row says what not to write, learned from the user" "$(printf 'fampiharana\tapp\tapplication\ttech\tnot: fampiarana\tuser\tlearned')" "$(grep '^fampiharana' "$TSV/tech.tsv" | cut -f1-7)"
+has "ck-mg fix: and the correction is logged" "$(printf 'fampiarana\tfampiharana\tspelling')" "$(cat "$WORK"/mglib/corrections/*.tsv)"
+MG fix fampiarna Fampiharana typo >/dev/null 2>&1; MG fix fampiarna fampiharana typo >/dev/null 2>&1
+eq "ck-mg fix: a known word gets the new misspelling once, meaning kept" "$(printf 'fampiharana\tapp\tapplication\ttech\tnot: fampiarana, fampiarna')" "$(grep -i '^fampiharana' "$TSV/tech.tsv" | cut -f1-5)"
+MG add-term general salanitra health santé general "" user >/dev/null 2>&1
+has "ck-mg fix: a misspelled entry is corrected where it is" "updated 'sarintany'" "$(MG fix salanitra sarintany wrong 2>&1)"
+eq "ck-mg fix: the wrong entry is gone" "0" "$(cut -f1 "$TSV/general.tsv" | grep -cx salanitra)"
+MG add-term general diso x x general "" user >/dev/null 2>&1; MG add-term tech marina y y tech "" user >/dev/null 2>&1; MG fix diso marina why >/dev/null 2>&1
+eq "ck-mg fix: both spellings listed, only the right one stays" "0 1" "$(cut -f1 "$TSV/general.tsv" | grep -cx diso) $(cut -f1 "$TSV/tech.tsv" | grep -cx marina)"
+has "ck-mg fix: a reference dictionary makes it verified" "$(printf 'https://tenymalagasy.org/x\tverified')" "$(MG fix voankaso voankazo z general fruit fruit general https://tenymalagasy.org/x >/dev/null 2>&1; grep '^voankazo' "$TSV/general.tsv")"
+has "ck-mg fix: a verified entry is never renamed in silence" "nothing written; ask the user" "$(MG fix voankazo voankaso z 2>&1)"
+has "ck-mg fix: a sentence is refused" "one call per misspelled word" "$(MG fix a 'teny iray roa telo efatra' z 2>&1)"
+eq "ck-mg fix: every row keeps its 8 columns" "8" "$(awk -F'\t' '{ print NF }' "$TSV"/*.tsv | sort -u)"
+if command -v jq >/dev/null 2>&1; then
+  MGH() { jq -n --arg f "$1" --arg c "$2" '{tool_input:{file_path:$f,content:$c}}' | MG hook 2>&1; }
+  has "ck-mg hook: a Malagasy locale file asks for the skill" "ck-tools:malagasy" "$(MGH /app/locales/mg.json '{"a":"Hiditra"}')"
+  has "ck-mg hook: an Android values-mg file too" "ck-tools:malagasy" "$(MGH /app/res/values-mg/strings.xml '<s>Hiditra</s>')"
+  has "ck-mg hook: Malagasy inside a page too" "ck-tools:malagasy" "$(MGH /app/Login.tsx "<p>Tsy misy kaonty ve ianao?</p>")"
+  eq "ck-mg hook: an English file is left alone" "" "$(MGH /app/src/mg-utils/img.ts 'export const ary = 1; // the teny app')"
+  eq "ck-mg hook: the library itself is left alone" "" "$(MGH "$WORK/mglib/rules/style.md" 'tsy misy ianao')"
+  eq "ck-mg hook: garbage in, nothing out, exit 0" "0" "$(echo garbage | MG hook >/dev/null 2>&1; echo $?)"
+fi
 has "ck-mg: pending lists new files" "dictionary/" "$(MG pending 2>&1)"
 has "ck-mg: push" "pushed: learn" "$(MG push 'learn: test' 2>&1)"
 has "ck-mg: the remote has the row" "rindrambaiko" "$(git --git-dir="$WORK/mg-remote.git" show main:dictionary/tech.tsv 2>&1)"

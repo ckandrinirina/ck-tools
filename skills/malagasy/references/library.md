@@ -33,8 +33,9 @@ Tab-separated, one header row, one term per row:
 | `status` | `verified` (a reference dictionary confirms it), `learned` (the user's choice), `proposed` (seen, not yet confirmed) |
 | `added` | `YYYY-MM-DD` |
 
-Add rows with `ck-mg add-term`, never by hand-appending, so tabs and the header stay right.
-Upgrade a row's status by editing it in place.
+Rows come from `ck-mg fix` (a misspelling: the row is added, or corrected in place, with the
+wrong form under `not:`) and `ck-mg add-term` (a new term), never by hand-appending, so tabs and
+the header stay right. Upgrade a row's status by editing it in place.
 
 ## rules/*.md
 
@@ -46,7 +47,8 @@ One rule per bullet, each with a wrong → right example and its evidence:
 ```
 
 A rule needs either a reference source or the same correction seen 3 times in `corrections/`.
-One correction alone stays in `corrections/` until it repeats.
+One correction alone stays in `corrections/` until it repeats. This is for rules only: a
+misspelled word enters the dictionary the first time.
 
 ## Sources for checking
 
