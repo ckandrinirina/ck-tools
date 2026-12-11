@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.6.1] — 2026-12-11
+
+### Fixed
+- **release**: 3.6.0 was published without its code, only its version and changelog. This release contains everything listed under 3.6.0: the prompt-cache segment in the status row and the `/loop` note.
+
 ## [3.6.0] — 2026-12-11
 
 ### Added
