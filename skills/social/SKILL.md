@@ -61,8 +61,8 @@ ls _ck-social 2>/dev/null
 5. Show the texts. When the user edits one (in chat or in the file), apply it, then **learn**:
    - diff the final text against `draft/`; for each change that is a reusable preference, add
      one line to `STYLE.md` (format in `state.md`); a one-off fact change is not a rule;
-   - each Malagasy correction → `ck-mg log "<before>" "<after>" "<why>"`, and a term choice →
-     `ck-mg add-term` (the `malagasy` skill's rules on sources apply).
+   - each Malagasy correction → Phase 3 of the `malagasy` skill: `ck-mg fix` puts a misspelled
+     word in the dictionary, `ck-mg log` keeps a grammar fix, `ck-mg add-term` a term choice.
 6. Status `ready` when the text is approved and no `[bracket]` is left.
 
 ## PHASE 3: VIDEO AND COVER

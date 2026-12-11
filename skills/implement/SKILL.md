@@ -157,6 +157,9 @@ Do **not** begin Phase 3 until the user explicitly approves.
    - Trivial typo / single-line rename / comment edit → skip the test.
    - Mode is `FIX` → add a regression test that fails before the fix and
      passes after it. (The `qa-validator` agent will verify this in Phase 5.)
+   **Malagasy text** a user will read (a label, a message, a locale file) goes through the
+   `ck-tools:malagasy` skill (`check <files>`, via the `Skill` tool) once it is all written,
+   before Phase 4. Never ship Malagasy from memory.
 7. **Per-file logging:** as each file is modified, append one line to
    `## Files Touched`:
    ```
@@ -350,5 +353,5 @@ See [native-commands.md](../../references/native-commands.md):
   change. This complements (does not replace) the `## Files Touched` log and
   is distinct from `## Deferred Follow-ups` (which records work NOT done).
   Empty section = omit the heading.
-- **Never load a skill not present in the `find .claude/skills` output** — no
+- **Never load a project skill not present in the `find .claude/skills` output** — no
   inference from training data.
