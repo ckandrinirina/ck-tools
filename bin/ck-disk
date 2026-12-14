@@ -21,8 +21,9 @@
 # git status fails, or one locked by a live process is reported and never touched; a fresh
 # worktree (its branch has no commit of its own yet) is kept; a running container is only
 # stopped (--stop) or removed (--container) by name, never by a category, and one of a stack or
-# mounting a folder of yours is never removed; named Docker volumes are only removed by name
-# (--volume); the main checkout's build output is never touched. A Claude Code task that runs or was active within the hour, and any
+# mounting a folder of yours is never removed; named Docker volumes, and any volume that holds
+# database files or could not be looked into, are only removed by name (--volume) — test
+# databases go with their test containers (docker-tests, --container); the main checkout's build output is never touched. A Claude Code task that runs or was active within the hour, and any
 # project's memory/ folder, is never touched. Nothing of a Unity project the Editor has open is
 # touched, the machine-wide Unity caches only while no Editor runs, and installed Unity Editors
 # and their modules are reported, never removed (Unity Hub owns them).
@@ -285,8 +286,10 @@ dk_mem() {  # "<container name><US><KB>" of each running container, to $1; nothi
     m = (u ~ /^G/) ? 1048576 : (u ~ /^M/) ? 1024 : (u ~ /^[kK]/) ? 1 : 0; printf "%s%s%d\n", $1, us, v * m }' "$1.raw" >"$1"
 }
 
+# Images of a database engine: a loose or project container of one is flagged, never assumed a test's.
+DB_IMAGES='(^|/)(postgres|postgis|pgvector|timescaledb|supabase/postgres|mysql|mariadb|percona|mongo|redis|valkey|keydb|elasticsearch|opensearch|couchdb|influxdb|neo4j|clickhouse|cockroachdb|mssql|cassandra|scylla|surrealdb|arangodb|questdb)([-/:@]|$)'
 dk_container_details() {  # rows file, memory file → one detail line per stack, then per other container
-  awk -F"$US" '
+  awk -F"$US" -v DBIMG="$DB_IMAGES" '
     function mb(k) { return k >= 1048576 ? sprintf("%.1f GB", k / 1048576) : sprintf("%d MB", (k + 512) / 1024) }
     FILENAME == ARGV[1] { mem[$1] = $2; next }
     $1 == "stack" {
@@ -296,9 +299,10 @@ dk_container_details() {  # rows file, memory file → one detail line per stack
       if ($13 == "supabase") sb[g] = 1
       if ($14 != "" && index("\n" w[g] "\n", "\n" $14 "\n") == 0) w[g] = w[g] (w[g] == "" ? "" : "\n") $14
       next }
-    { o[++k] = sprintf("%s %s — %s, %s, created %s%s%s%s%s%s", ($1 == "project" ? "project" : $1 == "test" ? "test   " : "loose  "), $5, $4, $6, $7,
+    { o[++k] = sprintf("%s %s — %s, %s, created %s%s%s%s%s%s%s", ($1 == "project" ? "project" : $1 == "test" ? "test   " : "loose  "), $5, $4, $6, $7,
         ($8 == "" ? "" : ", port(s) " $8), ($4 == "running" && mem[$5] ? ", " mb(mem[$5]) " memory" : ""),
         ($9 > 0 ? ", " $9 " anonymous volume(s)" : ""), ($10 == "" ? "" : ", named volume(s) " $10),
+        ($1 != "test" && tolower($6) ~ DBIMG ? ", database image — may be your local database, kept unless you name it" : ""),
         ($1 == "project") ? ", mounts a folder of yours" : ($1 == "test") ? ($13 == "ck" ? ", started by the tests of " $14 : ", started by Testcontainers") : (tolower($5) ~ /(^|[-_.])(test|tests|testing|e2e|tmp)([-_.]|$)/) ? " — test by its name (a hint, not proof)" : "") }
     END {
       for (i = 1; i <= c; i++) { g = order[i]; f = w[g]; gsub(/\n/, ", ", f)
@@ -311,6 +315,81 @@ dk_container_details() {  # rows file, memory file → one detail line per stack
 dk_dangling() { docker volume ls -f dangling=true --format "{{.Name}}$US{{.Label \"com.docker.compose.project\"}}" 2>/dev/null; }
 is_anon() { case "$1" in *[!0-9a-f]*) return 1 ;; esac; [ "${#1}" -eq 64 ]; }
 
+# ---- what a volume holds ------------------------------------------------------------------
+# A database run without a named volume (postgres, mysql, mongo and redis images declare one)
+# keeps its data in an anonymous volume; once its container is gone that volume looks like any
+# other leftover. Only a volume proven to hold no database files may go with a category: one
+# that holds them, or that could not be looked into, is kept and removed only by name.
+# Test databases go with their test containers (docker-tests, --container), never through here.
+PROBE_IMG=""
+dk_probe_init() {  # pick a local image to mount volumes with, best one that declares no volume of its own
+  local i first=""
+  [ -z "$PROBE_IMG" ] || return 0
+  PROBE_IMG=-
+  # a probe a killed run left holds its volume: drop the container, never the volume
+  i="$(docker ps -aq --filter label=ck.disk.probe=1 2>/dev/null)"
+  # shellcheck disable=SC2086  # a word-split id list
+  [ -z "$i" ] || docker rm $i >/dev/null 2>&1
+  for i in $(docker image ls -q 2>/dev/null | awk '!s[$0]++' | head -20); do
+    [ -n "$first" ] || first="$i"
+    [ "$(docker image inspect --format '{{len .Config.Volumes}}' "$i" 2>/dev/null)" = 0 ] && { PROBE_IMG="$i"; break; }
+  done
+  [ "$PROBE_IMG" != - ] || [ -z "$first" ] || PROBE_IMG="$first"
+}
+# volume → "none" when it holds no database files; otherwise why it is kept
+dk_look() {
+  local cid f rc own x
+  dk_probe_init
+  [ "$PROBE_IMG" != - ] || { echo "not looked into (no local image to mount it with)"; return; }
+  # created, never started: nothing runs, no network, the volume read-only
+  cid="$(docker container create --pull=never --label ck.disk.probe=1 --network none --entrypoint /ck-disk-probe -v "$1:/ckv:ro" "$PROBE_IMG" 2>/dev/null)"
+  [ -n "$cid" ] || { echo "not looked into"; return; }
+  # the empty volumes the image's own VOLUME lines made for this probe: removed with it
+  own="$(docker inspect --type container --format '{{range .Mounts}}{{if ne .Destination "/ckv"}}{{.Name}} {{end}}{{end}}' "$cid" 2>/dev/null)"
+  f="$(mktemp "$TMPD/ck-disk-look.XXXXXX")" || { docker rm "$cid" >/dev/null 2>&1; echo "not looked into"; return; }
+  # shellcheck disable=SC2016  # expanded by the inner bash
+  with_deadline 60 "$BASH" -c 'set -o pipefail; docker cp "$1:/ckv" - | tar -tf - >"$2"' _ "$cid" "$f"; rc=$?
+  docker rm "$cid" >/dev/null 2>&1   # never -v: that would take the volume being looked into
+  for x in $own; do [ "$x" = "$1" ] || docker volume rm "$x" >/dev/null 2>&1; done
+  if [ "$rc" != 0 ]; then rm -f "$f"; echo "not looked into"; return; fi
+  awk -F/ '{ n = 0; for (i = 2; i <= NF; i++) if ($i != "" && $i != ".") c[++n] = $i
+      if (n == 0 || n > 5) next; b = c[n]; p = "/" $0 "/"
+      e = b == "PG_VERSION" ? "Postgres" \
+        : b ~ /^(ibdata1|mysql\.ibd|aria_log_control|ib_logfile0|undo_001)$/ ? "MySQL or MariaDB" \
+        : b ~ /^(WiredTiger|mongod\.lock)$/ ? "MongoDB" \
+        : b ~ /^(dump\.rdb|appendonly\.aof|appendonlydir)$/ ? "Redis" \
+        : b == "_dbs.couch" ? "CouchDB" : b == "influxd.bolt" ? "InfluxDB" : b == "neostore" ? "Neo4j" \
+        : (b == "node.lock" || p ~ /\/_state\//) ? "Elasticsearch or OpenSearch" \
+        : b ~ /\.(db|sqlite|sqlite3)$/ ? "SQLite" : ""
+      if (e != "") { print e " database"; found = 1; exit } }
+    END { if (!found) print "none" }' "$f"
+  rm -f "$f"
+}
+VR=0; VK=0; VF=0
+dk_drop() {  # one dangling volume: removed when it holds no database (VR), kept (VK), failed (VF)
+  grep -qx -- "$1" <<<"$(dk_dangling | cut -d "$US" -f1)" || return 0   # another container uses it
+  [ "$(dk_look "$1")" = none ] || { VK=$((VK + 1)); return; }
+  if docker volume rm "$1" >/dev/null 2>&1; then VR=$((VR + 1)); else VF=$((VF + 1)); fi
+}
+# Removes stopped containers by id; each anonymous volume they leave goes through dk_drop.
+# RM_N = containers removed.
+dk_rm() {
+  local vols v
+  RM_N=0; [ "$#" -gt 0 ] || return 0
+  vols="$(docker inspect --type container --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' "$@" 2>/dev/null)"
+  RM_N="$(docker rm "$@" 2>/dev/null | grep -c .)"
+  for v in $vols; do is_anon "$v" && dk_drop "$v"; done
+  return 0
+}
+kept_db() { [ "$VK" = 0 ] || echo "; kept $VK volume(s) that hold a database or could not be looked into — listed under docker-volumes, removed only by --volume"; }
+
+# "<name> <KB>" of every volume, from `docker system df -v`
+dk_vol_kb() {
+  docker system df -v 2>/dev/null | awk '/^VOLUME NAME/ { on = 1; next } on && NF == 0 { exit }
+    on && NF >= 3 { v = $NF; u = v; gsub(/[0-9.]/, "", u); gsub(/[^0-9.]/, "", v)
+      m = (u == "GB") ? 1048576 : (u == "MB") ? 1024 : (u == "kB" || u == "KB") ? 1 : (u == "TB") ? 1073741824 : 0
+      printf "%s %d\n", $1, v * m }'
+}
 # "<reclaimable> " of a `docker system df` row (Images, Build Cache, Local Volumes), as KB
 dk_df_kb() {
   docker system df --format '{{.Type}}|{{.Reclaimable}}' 2>/dev/null | awk -F'|' -v t="$1" '$1 == t {
@@ -689,7 +768,7 @@ row() { printf '%-17s %9s  %s\n' "$1" "$(human "$2")" "$3"; }
 detail() { printf '                    · %s\n' "$1"; }
 
 scan() {
-  local rows wt br why done_kb=0 done_n=0 kept_kb=0 kept_n=0 fresh_kb=0 fresh_n=0 d kb n list v pj used ukb mkb
+  local rows wt br why done_kb=0 done_n=0 kept_kb=0 kept_n=0 fresh_kb=0 fresh_n=0 d kb n list v pj used ukb mkb sz
   rows="$(worktrees)"
   while IFS="$US" read -r wt br why; do
     [ -n "$wt" ] || continue
@@ -717,7 +796,7 @@ EOF
   if dk_up; then
     list="$(dk_orphans)"
     if [ -n "$list" ]; then
-      row docker-orphans 0 "$(printf '%s\n' "$list" | grep -c .) container(s) of removed checkouts, with their own volumes (size unknown until removed)"
+      row docker-orphans 0 "$(printf '%s\n' "$list" | grep -c .) container(s) of removed checkouts, with their own volumes that hold no database (size unknown until removed)"
       printf '%s\n' "$list" | awk -F"$US" '{ printf "                    · %s (%s) %s\n", $4, $2, $5 }'
     fi
     dk_containers >"$W/ct"
@@ -730,16 +809,20 @@ EOF
     fi
     kb=$(( $(dk_df_kb Images) + $(dk_df_kb "Build Cache") ))
     [ "$kb" -lt 1024 ] || row docker-cache "$kb" "unused images and build cache — pulled or rebuilt again on demand"
-    n=0; list=""
+    n=0; kb=0; list=""; dk_vol_kb >"$W/vkb"
     while IFS="$US" read -r v pj; do
       [ -n "$v" ] || continue
-      if is_anon "$v"; then n=$((n + 1)); else list="$list$v${pj:+ ($pj)}$NL"; fi
+      sz="$(awk -v v="$v" '$1 == v { print $2; exit }' "$W/vkb")"; sz="${sz:-0}"
+      if is_anon "$v" && why="$(dk_look "$v")" && [ "$why" = none ]; then
+        n=$((n + 1)); kb=$((kb + sz))
+      elif is_anon "$v"; then list="$list$v — $why, $(human "$sz")$NL"
+      else list="$list$v${pj:+ ($pj)}, $(human "$sz")$NL"; fi
     done <<EOF
 $(dk_dangling)
 EOF
-    [ "$n" = 0 ] || row docker-anon "$(dk_df_kb "Local Volumes")" "$n anonymous volume(s) no container uses (size: all reclaimable volumes)"
+    [ "$n" = 0 ] || row docker-anon "$kb" "$n anonymous volume(s) no container uses that hold no database"
     if [ -n "$list" ]; then
-      row docker-volumes 0 "named volume(s) no container uses — may hold a dev database; cleaned only by name (--volume)"
+      row docker-volumes 0 "volume(s) no container uses that hold or may hold a database (yours or a test's) — kept, removed only by name (--volume)"
       printf '%s' "$list" | while IFS= read -r v; do detail "$v"; done
     fi
   fi
@@ -852,7 +935,7 @@ clean_one() {
   local key="$1" kb0 kb1 list wt br why n d v pj repo busy r f t why2
   case "$key" in
     worktrees)
-      n=0; kb0=0; busy=0; f=0
+      n=0; kb0=0; busy=0; f=0; VR=0; VK=0; VF=0
       while IFS="$US" read -r wt br why; do
         [ "$why" = "done" ] || continue
         repo="$(g -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
@@ -863,7 +946,8 @@ clean_one() {
           if [ -n "$(docker ps -q --filter "label=com.docker.compose.project.working_dir=$wt" --filter status=running 2>/dev/null)" ]; then
             busy=$((busy + 1)); continue
           fi
-          docker ps -aq --filter "label=com.docker.compose.project.working_dir=$wt" 2>/dev/null | xargs docker rm -v >/dev/null 2>&1
+          # shellcheck disable=SC2046  # a word-split id list
+          dk_rm $(docker ps -aq --filter "label=com.docker.compose.project.working_dir=$wt" 2>/dev/null)
         fi
         kb1="$(kb_of "$wt")"
         g -C "$repo" worktree unlock "$wt" >/dev/null 2>&1
@@ -875,7 +959,7 @@ clean_one() {
       done <<EOF
 $(worktrees)
 EOF
-      say "worktrees — removed $n finished worktree(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed")"
+      say "worktrees — removed $n finished worktree(s), $(human "$kb0")$([ "$f" = 0 ] || echo ", $f failed")$(kept_db)"
       [ "$busy" = 0 ] || say "worktrees — kept $busy with a running container (stop it, then clean again)" ;;
     worktree-builds)
       kb0=0; n=0; f=0
@@ -898,11 +982,13 @@ EOF
     docker-orphans)
       dk_up || { say "docker-orphans — Docker is not running, skipped"; return; }
       why2="$(dk_local)" || { say "docker-orphans — refused: $why2 (a path is only proven gone on this machine's own Docker)"; return; }
-      list="$(dk_orphans)"; n=0; r=0; f=0; t=0
-      # stopped ones only: a running container is in use, whatever its checkout's fate
+      list="$(dk_orphans)"; n=0; r=0; f=0; t=0; VR=0; VK=0; VF=0
+      # stopped ones only: a running container is in use, whatever its checkout's fate; the
+      # anonymous volumes they leave go only when they hold no database (dk_drop)
       if [ -n "$list" ]; then
         t="$(printf '%s\n' "$list" | awk -F"$US" '$2 != "running"' | grep -c .)"
-        n="$(printf '%s\n' "$list" | awk -F"$US" '$2 != "running" { print $1 }' | xargs docker rm -v 2>/dev/null | grep -c .)"
+        # shellcheck disable=SC2046  # a word-split id list
+        dk_rm $(printf '%s\n' "$list" | awk -F"$US" '$2 != "running" { print $1 }'); n="$RM_N"
         f=$((t - n))
         r="$(printf '%s\n' "$list" | awk -F"$US" '$2 == "running"' | grep -c .)"
       fi
@@ -916,11 +1002,12 @@ EOF
       while IFS="$US" read -r vol pj; do
         [ -n "$pj" ] && grep -qx -- "$pj" <<<"$v" || continue
         [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$pj" 2>/dev/null)" ] || continue
-        if docker volume rm "$vol" >/dev/null 2>&1; then d=$((d + 1)); else f=$((f + 1)); fi
+        dk_drop "$vol"
       done <<EOF
 $(dk_dangling)
 EOF
-      say "docker-orphans — removed $n container(s) and $d volume(s) of removed checkouts$([ "$f" = 0 ] || echo ", $f failed")"
+      d="$VR"; f=$((f + VF))
+      say "docker-orphans — removed $n container(s) and $d volume(s) of removed checkouts$([ "$f" = 0 ] || echo ", $f failed")$(kept_db)"
       [ "$r" = 0 ] || say "docker-orphans — kept $r running container(s) (stop them, then clean again)" ;;
     docker-tests)
       dk_ready docker-tests || return
@@ -962,14 +1049,13 @@ EOF
       say "docker-cache — freed about $(human "$kb0") of unused images and build cache" ;;
     docker-anon)
       dk_up || { say "docker-anon — Docker is not running, skipped"; return; }
-      n=0; f=0
+      VR=0; VK=0; VF=0
       while IFS="$US" read -r v pj; do
-        is_anon "$v" || continue
-        if docker volume rm "$v" >/dev/null 2>&1; then n=$((n + 1)); else f=$((f + 1)); fi
+        is_anon "$v" && dk_drop "$v"
       done <<EOF
 $(dk_dangling)
 EOF
-      say "docker-anon — removed $n anonymous volume(s)$([ "$f" = 0 ] || echo ", $f failed")" ;;
+      say "docker-anon — removed $VR anonymous volume(s) that hold no database$([ "$VF" = 0 ] || echo ", $VF failed")$(kept_db)" ;;
     vm-trim)
       has colima || { say "vm-trim — colima not installed, skipped"; return; }
       d="$(vm_disk)"; kb0="$(kb_of "$d")"
@@ -1162,7 +1248,10 @@ case "$CMD" in
     scan ;;
   clean)
     [ -n "$KEYS$VOLS$SESS$STOPS$CTS" ] || die "clean needs at least one key (see ck-disk scan), --stop <stack>, --container <name>, --volume <name> or --session <id>"
-    for k in $KEYS; do clean_one "$k"; done
+    # docker-cache and vm-trim last: the volume check (dk_look) mounts with a local image, and
+    # the VM gives back to macOS only what the other keys freed first
+    for k in $KEYS; do case "$k" in docker-cache|vm-trim) ;; *) clean_one "$k" ;; esac; done
+    for k in $KEYS; do case "$k" in docker-cache|vm-trim) clean_one "$k" ;; esac; done
     for v in $VOLS; do clean_volume "$v"; done
     for v in $SESS; do clean_session "$v"; done
     # last on purpose: docker-cache and docker-volumes never sweep what these only just released

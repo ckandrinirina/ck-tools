@@ -10,7 +10,7 @@ effort: medium
 
 Measures every place dev work quietly fills the disk, then frees exactly the categories the
 user selects. Everything a category removes can be rebuilt or downloaded again, or belonged
-to a checkout that no longer exists. Docker containers go only one by one, by name. Uncommitted, unmerged or in-use work is never touched.
+to a checkout that no longer exists. Docker containers go only one by one, by name. Uncommitted, unmerged or in-use work is never touched. Only test databases go with a category; a volume that holds database files is the user's until they name it.
 
 `ck-disk` (this plugin's `bin/`) does the measuring and the deleting. The safety rules live
 in its code, not in this prose.
@@ -34,15 +34,15 @@ The keys it can print:
 
 | Key | What it frees |
 |---|---|
-| `worktrees` | linked worktrees whose branch has commits of its own that all landed, clean, free of non-rebuildable ignored files and not locked by a live process — removed with their branch and their stopped Docker containers; a fresh worktree with no commits yet, or one with a running container, is kept |
+| `worktrees` | linked worktrees whose branch has commits of its own that all landed, clean, free of non-rebuildable ignored files and not locked by a live process — removed with their branch and their stopped Docker containers (their volumes only when they hold no database); a fresh worktree with no commits yet, or one with a running container, is kept |
 | `worktrees-kept` | report only — worktrees with no commit of their own yet, or finished ones holding ignored files that cannot be rebuilt (`.env`, `*.db`, keys; `node_modules`/build output do not count), with those files named; never offered, never removed |
 | `worktree-builds` | `target/`, `node_modules/`, … in worktrees kept for unmerged, uncommitted or recently touched (last 60 min) work — source and commits stay |
-| `docker-orphans` | stopped containers (and that worktree's own compose volumes) whose working directory no longer exists — running ones are listed, never removed; refused when `DOCKER_HOST` points at a remote daemon or the Docker context is not local, and a directory under an unmounted `/Volumes`, `/mnt` or `/media` is never read as gone |
+| `docker-orphans` | stopped containers (and that worktree's own compose volumes that hold no database) whose working directory no longer exists — running ones are listed, never removed; refused when `DOCKER_HOST` points at a remote daemon or the Docker context is not local, and a directory under an unmounted `/Volumes`, `/mnt` or `/media` is never read as gone |
 | `docker-containers` | every container, kept unless the user names it (1.2): `stack` (compose or Supabase CLI project), `project` (mounts a folder of the user's), `test` (started by a checkout's tests or Testcontainers), `loose` (a plain `docker run`) |
 | `docker-tests` | the stopped `test` containers, with their anonymous volumes |
 | `docker-cache` | images no container uses and the build cache — pulled or rebuilt again on demand |
-| `docker-anon` | anonymous volumes no container uses |
-| `docker-volumes` | **named** volumes no container uses — may hold a dev database; listed, never offered as a group |
+| `docker-anon` | anonymous volumes no container uses that `ck-disk` looked into and found no database files in — one holding Postgres, MySQL, MongoDB, Redis, SQLite… data, or that could not be looked into, is listed under `docker-volumes` instead |
+| `docker-volumes` | volumes no container uses that hold or may hold a database: every **named** one, and the anonymous ones holding database files (a local dev database whose container is gone keeps its data in one) — listed with the engine and size, never offered as a group |
 | `vm-trim` | the Colima VM disk on the host: `fstrim` returns space freed inside the VM to macOS |
 | `qa-lanes` | background-test checkouts of ck-code / ck-code-lite in `~/.ck-qa/lanes` that no run holds and none used for an hour — `node_modules` and build output included; the next background run makes its own again |
 | `ck-temp` | temp folders a killed `ck-*` script or test suite left, idle for a day |
@@ -84,6 +84,7 @@ the rest listed for "Other"), with nothing preselected or recommended:
 
 - **Stop** a `stack` or `project` line: frees memory, not disk. Its data stays.
 - **Delete** a `test` or `loose` line, with its anonymous volumes. A database in one is lost; a named volume stays.
+  A line flagged `database image` may be the database the user tests their site against locally: say so in its description.
 
 Put image, age, ports and memory in each description. A name containing "test" is a hint, not
 proof, and no open connection does not mean unused. A stack is kept unless the user says it is idle.
@@ -117,8 +118,8 @@ Desktop sidebar sessions are never deleted here. Archiving one is offered only f
 the user names, through `mcp__ccd_session_mgmt__archive_session`; deleting one is left to
 the user in the app.
 
-Named `docker-volumes` are never offered as a group. List them in text and say that each one
-is removed only when the user names it.
+`docker-volumes` are never offered as a group. List them in text with their engine and size, say
+that each one may be a database the user tests against, and that it goes only when they name it.
 
 ## PHASE 3: CLEAN
 
@@ -162,7 +163,7 @@ Close with the settings that stop the regrowth, and include only the ones that a
 - **Never delete anything the user did not select** in Phase 2 — one selection, one `ck-disk clean` call, nothing added afterwards.
 - **Never run `docker system prune`, `docker volume prune` or `docker compose down -v` yourself** — they reach named volumes that hold dev databases; Docker goes through `ck-disk` keys only.
 - **Never stop or delete a container with `docker` yourself**, and never `docker compose down` — it detaches anonymous volumes, so a database in one looks empty on the next start. Use `--stop` and `--container`, with names the user picked.
-- **Never remove a named Docker volume the user did not name** — `docker-volumes` is never a group option.
+- **Never remove a Docker volume that holds or may hold a database unless the user named it** — only test databases go automatically, with their test containers; `docker-volumes` is never a group option.
 - **Never delete anything under `~/.claude` with `rm`** — tasks go only through `claude-orphans`, `claude-old` or `--session <id>`, which keep `memory/` and every live task.
 - **Never delete or archive a desktop sidebar session the user did not name** — archive through the app's own tool, never delete.
 - **Never delete a main checkout's build output, an unmerged branch, or a worktree with uncommitted changes or a live lock** — `ck-disk` refuses them; never work around it with `rm`.

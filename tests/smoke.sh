@@ -23,7 +23,9 @@ gitq() { git -c user.email=t@t -c user.name=t "$@"; }
 # $STUB/up present = the daemon answers. $STUB/containers: id|working_dir|state per line.
 # $STUB/orphans: rows of `docker ps -a --format` (id, state, working_dir, project, name).
 # $STUB/inspect: rows of `docker inspect --format` as ck-disk asks for them; $STUB/stats: of
-# `docker stats`. $STUB/stopfail present = `docker stop` fails.
+# `docker stats`. $STUB/stopfail present = `docker stop` fails. $STUB/images: local image ids;
+# $STUB/vols/<volume>/: what a volume holds (no folder = it cannot be read); $STUB/mounts: the
+# volumes of the containers ck-disk removes; $STUB/sysdf: `docker system df -v`.
 # Every call is appended to $STUB/calls.
 STUB="$WORK/stub"; mkdir -p "$STUB/bin"
 cat >"$STUB/bin/docker" <<'EOF'
@@ -32,7 +34,16 @@ printf '%s\n' "$*" >>"$STUB/calls"
 [ -f "$STUB/up" ] || exit 1
 case "$1" in
   version) echo 27.0.0 ;;
-  inspect) cat "$STUB/inspect" 2>/dev/null ;;
+  inspect)
+    case "$*" in
+      *Destination*) ;;                                      # a probe's own volumes: none
+      *"--format {{range .Mounts}}"*) cat "$STUB/mounts" 2>/dev/null ;;
+      *) cat "$STUB/inspect" 2>/dev/null ;;
+    esac ;;
+  image) case "$2" in ls) cat "$STUB/images" 2>/dev/null ;; inspect) echo 0 ;; esac ;;
+  container) for a in "$@"; do case "$a" in *:/ckv:ro) echo "probe:${a%%:/ckv:ro}" ;; esac; done ;;
+  cp) v="${2#probe:}"; v="${v%%:/ckv}"; [ -d "$STUB/vols/$v" ] || exit 1; tar -cf - -C "$STUB/vols/$v" . ;;
+  system) [ "$2 ${3:-}" = "df -v" ] && cat "$STUB/sysdf" 2>/dev/null ;;
   stats) cat "$STUB/stats" 2>/dev/null ;;
   stop) [ ! -f "$STUB/stopfail" ] || exit 1; shift; for a in "$@"; do echo "$a"; done ;;
   ps)
@@ -96,7 +107,8 @@ has "scan: the fresh worktree's ignored files are named" "no commits of its own 
 [ -d "$WORK/roots/wt-broken" ] && ok "clean worktrees: a failing git status is never read as clean" || bad "clean worktrees: a failing git status is never read as clean"
 [ -d "$WORK/roots/wt-busy" ] && ok "clean worktrees: a worktree with a running container is kept" || bad "clean worktrees: a worktree with a running container is kept"
 has "clean worktrees: names the worktree kept for its running container" "kept 1 with a running container" "$out"
-has "clean worktrees: a stopped container of the removed worktree goes" "rm -v c-done" "$(cat "$STUB/calls")"
+has "clean worktrees: a stopped container of the removed worktree goes" "rm c-done" "$(cat "$STUB/calls")"
+lacks "clean worktrees: never with -v (its volumes go only when they hold no database)" "rm -v c-done" "$(cat "$STUB/calls")"
 lacks "clean worktrees: never force-removes a container" "rm -f" "$(cat "$STUB/calls")"
 rm -f "$STUB/up"; : >"$STUB/calls"
 mkdone done2
@@ -143,9 +155,41 @@ lacks "docker-orphans: nothing under the missing mount is removed" "rm -v" "$(ca
 # failures are counted, not silent
 a64="$(printf 'a%.0s' $(seq 1 64))"; b64="$(printf 'b%.0s' $(seq 1 64))"
 printf '%s\n' "$a64$US" "$b64$US" >"$STUB/volumes"; printf '%s\n' "$b64" >"$STUB/volfail"
+echo img1 >"$STUB/images"; mkdir -p "$STUB/vols/$a64" "$STUB/vols/$b64"; echo x >"$STUB/vols/$a64/cache.txt"
 out="$(DISK clean docker-anon 2>&1)"
-has "docker-anon: counts only the removal that worked" "removed 1 anonymous volume(s), 1 failed" "$out"
+has "docker-anon: counts only the removal that worked" "removed 1 anonymous volume(s) that hold no database, 1 failed" "$out"
 rm -f "$STUB/volumes" "$STUB/volfail"
+
+# a database in an anonymous volume (a local dev Postgres whose container is gone) is never
+# removed by a category: only a volume proven to hold no database files goes
+c64="$(printf 'c%.0s' $(seq 1 64))"; d64="$(printf 'd%.0s' $(seq 1 64))"; e64="$(printf 'e%.0s' $(seq 1 64))"
+mkdir -p "$STUB/vols/$c64/18/docker" "$STUB/vols/$e64/data"; echo 18 >"$STUB/vols/$c64/18/docker/PG_VERSION"; : >"$STUB/vols/$e64/data/app.sqlite3"
+printf '%s\n' "$a64$US" "$c64$US" "$d64$US" "$e64$US" >"$STUB/volumes"; : >"$STUB/calls"
+out="$(DISK clean docker-anon 2>&1)"
+has "docker-anon: a volume with no database goes" "removed 1 anonymous volume(s) that hold no database" "$out"
+has "docker-anon: says what it kept and how to remove it" "kept 3 volume(s) that hold a database or could not be looked into" "$out"
+eq "docker-anon: only that volume is removed" "volume rm $a64" "$(grep '^volume rm' "$STUB/calls")"
+lacks "docker-anon: a probe is never removed with -v (that takes the volume)" "rm -v probe" "$(cat "$STUB/calls")"
+has "docker-anon: a probe is removed" "rm probe:$c64" "$(cat "$STUB/calls")"
+printf '%s\n' "VOLUME NAME   LINKS   SIZE" "$a64   0   2MB" "$c64   0   70.5MB" "" >"$STUB/sysdf"
+out="$(DISK scan --root "$WORK/roots" 2>&1)"
+has "scan: docker-anon counts only volumes that hold no database" "1 anonymous volume(s) no container uses that hold no database" "$out"
+has "scan: a Postgres volume is kept and named" "$c64 — Postgres database, 70 MB" "$out"
+has "scan: a SQLite file is a database too" "$e64 — SQLite database" "$out"
+has "scan: an unreadable volume is kept" "$d64 — not looked into" "$out"
+rm -f "$STUB/images"; : >"$STUB/calls"
+out="$(DISK clean docker-anon 2>&1)"
+has "docker-anon: with no image to look with, every volume is kept" "removed 0 anonymous volume(s)" "$out"
+eq "docker-anon: and none is removed" "" "$(grep '^volume rm' "$STUB/calls")"
+# docker-orphans: the container goes, its database volume stays
+echo img1 >"$STUB/images"; echo "$c64 " >"$STUB/mounts"
+printf '%s\n' "o-db${US}exited${US}$WORK/gone-db${US}gonedb${US}gonedb-pg-1" >"$STUB/orphans"; : >"$STUB/calls"
+out="$(DISK clean docker-orphans 2>&1)"
+has "docker-orphans: removes the orphan container" "removed 1 container(s)" "$out"
+lacks "docker-orphans: never with -v" "rm -v" "$(cat "$STUB/calls")"
+eq "docker-orphans: its database volume is kept" "" "$(grep '^volume rm' "$STUB/calls")"
+has "docker-orphans: and says so" "kept 1 volume(s) that hold a database" "$out"
+rm -rf "$STUB/volumes" "$STUB/volfail" "$STUB/images" "$STUB/vols" "$STUB/mounts" "$STUB/sysdf" "$STUB/orphans"
 rm -f "$STUB/up"
 has "docker-orphans: no daemon, skipped" "Docker is not running, skipped" "$(DISK clean docker-orphans 2>&1)"
 has "ck-disk: an unknown key is skipped, not fatal" "unknown key, skipped" "$(DISK clean bogus 2>&1)"
@@ -224,10 +268,12 @@ out="$(DISK scan --root "$WORK/roots" 2>&1)"
 has "docker-containers: every container is counted" "9 container(s), kept unless named" "$out"
 has "docker-containers: a stack is one line with its memory, ports and folder" "stack   app — 2 of 2 running, 1.6 GB memory, port(s) 8080 5432, $WORK/roots/repo" "$out"
 has "docker-containers: a Supabase CLI stack is named" "stack   shop — 1 of 1 running, port(s) 54322, Supabase CLI" "$out"
-has "docker-containers: a loose test container shows what a decision needs" "loose   my-test-redis — running, redis:7, created 2026-12-02, port(s) 6390, 5 MB memory, 1 anonymous volume(s) — test by its name" "$out"
+has "docker-containers: a loose test container shows what a decision needs" "loose   my-test-redis — running, redis:7, created 2026-12-02, port(s) 6390, 5 MB memory, 1 anonymous volume(s), database image — may be your local database, kept unless you name it — test by its name" "$out"
 has "docker-containers: a container mounting a home folder is the project's" "project latest-test" "$out"
 has "docker-containers: an ordinary name is not called a test" "loose   cachebox — exited, redis:7, created 2026-12-02, named volume(s) boxdata" "$(grep cachebox <<<"$out")"
 lacks "docker-containers: and carries no test hint" "a hint, not proof" "$(grep cachebox <<<"$out")"
+has "docker-containers: a database image is flagged as maybe yours" "database image — may be your local database" "$(grep cachebox <<<"$out")"
+lacks "docker-containers: a test's database is not flagged" "database image" "$(grep billing-db <<<"$out")"
 calls() { grep -E '^(stop|rm|volume rm|compose)' "$STUB/calls"; }
 eq "docker-containers: scan stops and removes nothing" "" "$(calls)"
 has "docker-containers: one a check started is named as a test, with its checkout" "test    billing-db — running, postgres:16, created 2026-12-03, started by the tests of $WORK/roots/repo" "$out"
