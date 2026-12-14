@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.6.2] — 2026-12-14
+
+### Fixed
+- **disk-clean**: `docker-anon` removed every anonymous volume no container used, so a local dev database whose container was gone (Postgres and other database images keep their data in an anonymous volume when the compose file names none) was deleted as a leftover. `ck-disk` now looks inside each volume first; one holding Postgres, MySQL/MariaDB, MongoDB, Redis, SQLite, Elasticsearch, CouchDB, InfluxDB or Neo4j files, or one it could not look into, is kept, listed under `docker-volumes` with its engine and size, and removed only by `--volume`. `worktrees` and `docker-orphans` no longer remove a container's volumes with it: those go through the same check. Containers of a database image are flagged as possibly your local database. Test databases (`docker-tests`, a test container named with `--container`) still go. `docker-cache` and `vm-trim` now run after the other keys.
+
 ## [3.6.1] — 2026-12-11
 
 ### Fixed
