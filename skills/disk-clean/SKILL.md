@@ -12,8 +12,8 @@ Measures every place dev work quietly fills the disk, then frees exactly the cat
 user selects. Everything a category removes can be rebuilt or downloaded again, or belonged
 to a checkout that no longer exists. Docker containers go only one by one, by name. Uncommitted, unmerged or in-use work is never touched. Only test databases go with a category; a volume that holds database files is the user's until they name it.
 
-`ck-disk` (this plugin's `bin/`) does the measuring and the deleting. The safety rules live
-in its code, not in this prose.
+`ck-disk` (this plugin's `bin/`) does the measuring and the deleting; the safety rules live
+in its code.
 
 ## INPUT
 
@@ -79,7 +79,7 @@ sessions too, with their state and last activity, so the user sees every task in
 ### 1.2 Containers, one by one
 
 `docker-containers` is never an option of Phase 2's questions. When the scan prints it, show its
-lines grouped, then ask **one** separate `AskUserQuestion` (`multiSelect: true`, at most four options,
+lines grouped, then ask one separate `AskUserQuestion` (`multiSelect: true`, at most four options,
 the rest listed for "Other"), with nothing preselected or recommended:
 
 - **Stop** a `stack` or `project` line: frees memory, not disk. Its data stays.
@@ -93,7 +93,7 @@ then count as `docker-cache` and named volumes that count as `docker-volumes` on
 
 ## PHASE 2: CHOOSE
 
-Ask with **one `AskUserQuestion` call** (`multiSelect: true`), with only the rows the scan
+Ask with one `AskUserQuestion` call (`multiSelect: true`), with only the rows the scan
 printed. Each option's label is the key and its size. Group the options into at most four
 questions:
 
@@ -160,12 +160,12 @@ Close with the settings that stop the regrowth, and include only the ones that a
 
 ## RULES
 
-- **Never delete anything the user did not select** in Phase 2 — one selection, one `ck-disk clean` call, nothing added afterwards.
-- **Never run `docker system prune`, `docker volume prune` or `docker compose down -v` yourself** — they reach named volumes that hold dev databases; Docker goes through `ck-disk` keys only.
-- **Never stop or delete a container with `docker` yourself**, and never `docker compose down` — it detaches anonymous volumes, so a database in one looks empty on the next start. Use `--stop` and `--container`, with names the user picked.
-- **Never remove a Docker volume that holds or may hold a database unless the user named it** — only test databases go automatically, with their test containers; `docker-volumes` is never a group option.
-- **Never delete anything under `~/.claude` with `rm`** — tasks go only through `claude-orphans`, `claude-old` or `--session <id>`, which keep `memory/` and every live task.
-- **Never delete or archive a desktop sidebar session the user did not name** — archive through the app's own tool, never delete.
-- **Never delete a main checkout's build output, an unmerged branch, or a worktree with uncommitted changes or a live lock** — `ck-disk` refuses them; never work around it with `rm`.
-- **Never remove a Unity Editor or module** — `unity-editors` and `unity-modules` are report only; Unity Hub owns its installs.
-- **Never use `sudo` on the host** — `vm-trim` runs `fstrim` inside the Colima VM only.
+- Never delete anything the user did not select in Phase 2 — one selection, one `ck-disk clean` call, nothing added afterwards.
+- Never run `docker system prune`, `docker volume prune` or `docker compose down -v` yourself — they reach named volumes that hold dev databases; Docker goes through `ck-disk` keys only.
+- Never stop or delete a container with `docker` yourself, and never `docker compose down` (it detaches anonymous volumes, so a database in one looks empty on the next start) — use `--stop` and `--container` with names the user picked.
+- Never remove a Docker volume that holds or may hold a database unless the user named it — only test databases go automatically, with their test containers; `docker-volumes` is never a group option.
+- Never delete anything under `~/.claude` with `rm` — tasks go only through `claude-orphans`, `claude-old` or `--session <id>`, which keep `memory/` and every live task.
+- Never delete or archive a desktop sidebar session the user did not name — archive through the app's own tool, never delete.
+- Never delete a main checkout's build output, an unmerged branch, or a worktree with uncommitted changes or a live lock — `ck-disk` refuses them; never work around it with `rm`.
+- Never remove a Unity Editor or module — `unity-editors` and `unity-modules` are report only; Unity Hub owns its installs.
+- Never use `sudo` on the host — `vm-trim` runs `fstrim` inside the Colima VM only.

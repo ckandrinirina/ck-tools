@@ -57,7 +57,7 @@ If `$ARGUMENTS` is empty, ask the user once for the task. Resolve repo root via
 
 ## PHASE 1: CONTEXT GATHERING + SKILL DETECTION
 
-Token-bounded. **Stop at first useful hit** at every step.
+Token-bounded. Stop at the first useful hit at every step.
 
 1. **Project type:** check manifests in repo root per
    [references/detection.md §1](references/detection.md). Record the test
@@ -111,9 +111,8 @@ Ask **one** yes/no question via `AskUserQuestion`:
   ```
   `gh-issue` will interactively ask about labels, assignees, and whether to add
   the issue to a GitHub Project — let it handle those questions; do not pre-empt
-  them. When it returns, capture the issue URL and store it for Phase 7's
-  suggested commit message (append `Closes #<n>` there). Do **not** also invoke
-  `gh-issue` in Phase 6.5 if it was already run here.
+  them. When it returns, capture the issue URL and append `Closes #<n>` to Phase 7's
+  suggested commit message. Do not invoke `gh-issue` again in Phase 6.5.
 
 ---
 
@@ -133,7 +132,7 @@ Then call `AskUserQuestion` with two options:
 | `Approve — start implementation` (Recommended) | Proceed to Phase 3 |
 | `Abort` | Leave STORY.md as-is; print its path; stop |
 
-Do **not** begin Phase 3 until the user explicitly approves.
+Do not begin Phase 3 until the user explicitly approves.
 
 ---
 
@@ -165,17 +164,16 @@ Do **not** begin Phase 3 until the user explicitly approves.
    ```
    - <path> — <one-line summary of what changed>
    ```
-   Examples: `- src/utils/string.go — added Reverse(s string) string helper`,
-   `- src/api/user.ts — fixed null-return regression in getUser()`. Format
+   Example: `- src/utils/string.go — added Reverse(s string) string helper`. Format
    rules in [references/story-template.md](references/story-template.md).
 8. **Unplanned-changes log:** whenever a change goes beyond the Phase 2
    `## Files to Touch` list — drive-by fix, unrelated refactor needed to make
    tests pass, or a new file/function not anticipated — also append one line
    to a `## Unplanned Changes` section: `- <path> — <what> — <why>`. This is
    **in addition to** the `## Files Touched` line, not a replacement.
-   `Files Touched` records every file; `Unplanned Changes` records only those
-   outside the original plan. REFACTOR mode still logs here — the "why" field
-   can read "REFACTOR mode — adjacent code". Empty section = omit the heading.
+   `Files Touched` records every file; `Unplanned Changes` only those outside
+   the original plan. REFACTOR mode still logs here ("why" can read "REFACTOR
+   mode — adjacent code"). Empty section = omit the heading.
 9. For complex tasks with a numbered Implementation Plan: tick each subtask
    `- [ ]` → `- [x]` in the same `Edit` call that adds the code, to amortise
    token cost.
@@ -259,7 +257,7 @@ Then call `AskUserQuestion` with three options:
 | `Request changes` | Capture user's change list, re-enter Phase 3 with those changes only |
 | `Abort` | Leave Status `IN PROGRESS`; print STORY.md path; stop |
 
-Do **not** modify Status until the user explicitly approves.
+Do not modify Status until the user explicitly approves.
 
 ---
 
@@ -278,15 +276,11 @@ Ask **one** yes/no question via `AskUserQuestion`:
   ```
   --story <absolute path to STORY.md>
   ```
-  The `gh-issue` skill handles its own auth check, preview confirmation,
-  issue creation, and optional GitHub Project assignment (see its Phase 2).
-  When it returns, capture the issue URL and append it to the suggested
+  `gh-issue` handles its own auth check, preview confirmation, issue creation
+  and optional Project assignment. When it returns, capture the issue URL and append it to the suggested
   commit message in Phase 7 as `Closes #<n>`.
 
-This phase is opt-in by design: ck-tools projects may not use GitHub Issues
-at all, and silent issue creation would surprise users. It also runs
-**before** Phase 7's status flip so the issue body reflects the accepted
-scope, not the post-completion summary.
+It runs before Phase 7's status flip so the issue body reflects the accepted scope.
 
 ---
 
@@ -318,40 +312,19 @@ See [native-commands.md](../../references/native-commands.md):
 
 ## RULES (NON-NEGOTIABLE)
 
-- **Never modify code before STORY.md is written.** The story is the source of
-  truth for the run.
-- **Apply SOLID twice — design (Phase 3 step 3) AND review (Phase 4 step 3).**
-  Skip both only for trivial changes (typo, single-line rename, comment edit,
-  single-line value tweak). Full skip table: [references/solid-review.md §3](references/solid-review.md).
-- **Never skip skill detection** — always run `find .claude/skills` once per
-  invocation, even if the project looks ck-code-free.
-- **Never run a regression suite once and skip it on subsequent edits** —
-  re-run after every code change pass within the same invocation.
-- **Never add tests for trivial changes** (typo fix, single-line rename,
-  comment edit). The smart test policy is a ceiling, not a floor.
-- **Never auto-commit, push, or tag.**
-- **Never widen scope** beyond the user's stated task — surface follow-ups in
-  `## Deferred Follow-ups` instead of silently expanding the diff.
-- **Never duplicate a helper** — Phase 1.2 grep first, reuse second, write
-  last.
-- **Never query context7 for purely internal changes** — only when an
-  external library or framework API is in play.
-- **Never ask more than 2 clarifying questions in Phase 1.** The Phase 6
-  review gate is separate and does not count toward this cap.
-- **Never start Phase 3 without explicit user approval in Phase 2.5** — the story review gate is mandatory, not optional.
-- **Never mark Status `DONE` without explicit user approval in Phase 6.**
-- **Never auto-create GitHub Issues** — Phase 2.3 and Phase 6.5 must each ask
-  one explicit yes/no question; default is No. Only invoke `gh-issue` after Yes.
-- **Never run both Phase 2.3 and Phase 6.5 `gh-issue` creation** — if the user
-  said Yes in Phase 2.3, skip Phase 6.5 entirely.
-- **Never run more than 3 QA iterations.** After cap, defer remaining issues.
-- **Never duplicate the per-file change log.** It lives in `## Files Touched`,
-  not in `## Implementation Summary`.
-- **Log unplanned changes inline.** Any file touched outside `## Files to
-  Touch`, drive-by fix, or unscoped helper gets one line in
-  `## Unplanned Changes` (`- <path> — <what> — <why>`) at the moment of the
-  change. This complements (does not replace) the `## Files Touched` log and
-  is distinct from `## Deferred Follow-ups` (which records work NOT done).
-  Empty section = omit the heading.
-- **Never load a project skill not present in the `find .claude/skills` output** — no
-  inference from training data.
+- Never modify code before STORY.md is written.
+- Apply SOLID twice — design (Phase 3 step 3) and review (Phase 4 step 3); skip both only for trivial changes (typo, single-line rename, comment edit, single-line value tweak) — [solid-review.md §3](references/solid-review.md).
+- Never skip skill detection — run `find .claude/skills` once per invocation, even if the project looks ck-code-free.
+- Never load a project skill not in the `find .claude/skills` output — no inference from training data.
+- Re-run the regression suite after every code change pass within the invocation.
+- Never add tests for trivial changes — the smart test policy is a ceiling, not a floor.
+- Never auto-commit, push, or tag.
+- Never widen scope beyond the stated task — surface follow-ups in `## Deferred Follow-ups`.
+- Never duplicate a helper — Phase 1.2 grep first, reuse second, write last.
+- Never query context7 for purely internal changes.
+- Never ask more than 2 clarifying questions in Phase 1; the Phase 6 gate does not count toward the cap.
+- Never start Phase 3 without explicit approval in Phase 2.5, nor mark Status `DONE` without explicit approval in Phase 6.
+- Never auto-create GitHub Issues — Phase 2.3 and 6.5 each ask one yes/no question, default No; invoke `gh-issue` only after Yes, and never in both phases.
+- Never run more than 3 QA iterations; defer the remaining issues.
+- Never duplicate the per-file change log — it lives in `## Files Touched`, not in `## Implementation Summary`.
+- Log unplanned changes inline: any file touched outside `## Files to Touch`, drive-by fix or unscoped helper gets one line in `## Unplanned Changes` (`- <path> — <what> — <why>`) at the moment of the change. It complements `## Files Touched` and differs from `## Deferred Follow-ups` (work NOT done). Empty section = omit the heading.

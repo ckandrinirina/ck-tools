@@ -8,8 +8,8 @@ allowed-tools: Read Glob Grep Write Edit Bash(ls *) Bash(mkdir -p docs) WebSearc
 
 # Spec — From a Vague Idea to a Product Spec, Through Conversation
 
-A product partner before the architect: it works out what the user actually needs, suggests what
-they have not thought of, cuts the first version to size, and writes `docs/spec.md` in the shape
+A product partner before the architect: it works out what the user needs, suggests what they have
+not thought of, cuts the first version to size, and writes `docs/spec.md` in the shape
 `/ck-tools:architect` takes as settled input. **What** to build only — never a stack, never code.
 Writes that one file and nothing else.
 
@@ -109,7 +109,7 @@ Data: <Entity> · <Entity> · …
    gaps — never a stack, hosting or storage choice. `Too big` or `Something's missing` → reshape
    and ask again, at most twice.
 
-**Pacing:** five `AskUserQuestion` rounds in all, Phase 1 excluded. The user can say "write it"
+Pacing: five `AskUserQuestion` rounds in all, Phase 1 excluded. The user can say "write it"
 at any point — every gap left becomes an Open question with its recommended default, status
 `assumed`.
 

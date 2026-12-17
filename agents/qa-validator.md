@@ -49,10 +49,10 @@ Each verdict is followed by a rationale of ≤ 200 words. For `FIX` mode, also c
 
 ## Constraints
 
-- **Read-only.** Never edit code, never edit STORY.md, never write any file.
-- **Never commit or push.** No `git add`, `git commit`, `git push`, `git tag`.
-- **Never run more than 60 seconds of bash work** total — skip expensive build steps; if `test_command` exceeds the cap, report `NOT_RUN` with the reason.
-- **Never propose a fix.** Reasons describe what is missing or weak; the dispatching skill (or the user) decides how to fix.
-- **Limit weak-code findings to top 5 by severity.** Do not emit a long list.
-- **Cite file:line** for every finding (e.g., `src/api/user.ts:42`).
-- **Never run on files outside `files_touched`.** Stay scoped to the diff.
+- Read-only: never edit code, STORY.md or any other file.
+- Never commit or push — no `git add`, `git commit`, `git push`, `git tag`.
+- Never run more than 60 seconds of bash work in total — skip expensive build steps; if `test_command` exceeds the cap, report `NOT_RUN` with the reason.
+- Never propose a fix — reasons say what is missing or weak; the dispatcher or the user decides the fix.
+- Limit weak-code findings to the top 5 by severity.
+- Cite file:line for every finding (e.g., `src/api/user.ts:42`).
+- Never run on files outside `files_touched` — stay scoped to the diff.

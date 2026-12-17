@@ -36,7 +36,7 @@ ck-demo list
 Nothing printed → go on. Otherwise show the rows (folder, size, age, result) and ask **one**
 `AskUserQuestion` (`multiSelect: true`): which of them to delete, with "Keep all" as an option.
 Delete the picked ones with `ck-demo clean <dir>…` and say what was freed. Ask this on every
-run: a kept video is asked about again the next time, so none stays for ever unnoticed.
+run, so no kept video stays unnoticed.
 `--list` → stop after the rows. `--clean` → stop after the deletion.
 
 ## PHASE 1: THE FEATURES
@@ -130,10 +130,10 @@ hesitate.
 
 ## RULES
 
-- **Never record against production**, and never type a real password — a seed or test account, or one the user gives for this app.
-- **Never loosen or remove an expectation to make a feature pass** — a failing step is the result the user asked for.
-- **Never fix a broken feature in this skill** — report it with the command that takes it on.
-- **Never end a run without the keep-or-delete question** (Phase 6), and never skip the old-demos question (Phase 0) when `ck-demo list` prints a row.
-- **Never write a video outside `_ck-demo/`**, and never commit that folder — `ck-demo` writes its `.gitignore`.
-- **Never write a step from a guess** — every selector comes from the screen's code or a screenshot of it.
-- **Never keep the app running** after a run that started it.
+- Never record against production, and never type a real password — a seed or test account, or one the user gives for this app.
+- Never loosen or remove an expectation to make a feature pass — a failing step is the result the user asked for.
+- Never fix a broken feature in this skill — report it with the command that takes it on.
+- Never end a run without the keep-or-delete question (Phase 6), nor skip the old-demos question (Phase 0) when `ck-demo list` prints a row.
+- Never write a video outside `_ck-demo/`, nor commit that folder — `ck-demo` writes its `.gitignore`.
+- Never write a step from a guess — every selector comes from the screen's code or a screenshot of it.
+- Never keep the app running after a run that started it.

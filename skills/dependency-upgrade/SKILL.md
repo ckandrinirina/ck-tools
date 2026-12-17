@@ -9,9 +9,8 @@ effort: medium
 # Dependency Upgrade — Phased, Snapshot-Tracked, Resumable
 
 Drive a safe, staged dependency upgrade for a JavaScript/TypeScript repo. Each
-upgrade cycle is a self-contained dated folder, so the same repo can run an
-upgrade in 2026-04, another in 2026-12, and a third in 2027-06 with no
-collision and a permanent audit trail.
+upgrade cycle is a self-contained dated folder: cycles never collide and leave a
+permanent audit trail.
 
 Read each reference only at the step that needs it, never up front:
 [references/templates.md](references/templates.md) when writing a cycle's docs (README, phase
@@ -66,8 +65,8 @@ the user for the correct path. Do not proceed.
     ...
 ```
 
-**One cycle = one dated folder.** Never edit a closed cycle to fold in new
-work — start a new dated folder instead. The audit trail is append-only.
+One cycle = one dated folder. Never edit a closed cycle to fold in new work —
+start a new dated folder; the audit trail is append-only.
 
 ---
 
@@ -113,9 +112,8 @@ Always announce the chosen mode and cycle directory to the user, e.g.:
 
 ### 0.3 Today's date as folder name
 
-Use the runtime date (`date +%Y-%m-%d`). The user has stated today's date is
-already injected into the conversation context — read it from there if the
-shell command is unavailable. Never hardcode a date.
+Use the runtime date (`date +%Y-%m-%d`); if the shell command is unavailable, read
+today's date from the conversation context. Never hardcode a date.
 
 ---
 
@@ -171,7 +169,7 @@ Inside the cycle folder (`$CYCLE/`), create the files listed under [DIRECTORY LA
 
 After writing, summarise the plan back to the user (file list + recommended
 sequence) and **stop**. Wait for them to approve before executing any phase.
-Manual commits only — never auto-commit (per project CLAUDE.md).
+Manual commits only — never auto-commit.
 
 ---
 
@@ -201,9 +199,8 @@ mkdir -p $SNAP
 <pm> outdated --json > $SNAP/outdated.json 2>&1 || true
 ```
 
-Note: the snapshot's date is the day the phase **starts**, which can differ
-from the cycle's start date. Both are useful — the cycle date anchors the
-overall plan; the snapshot date marks when the work actually happened.
+The snapshot's date is the day the phase starts, which can differ from the cycle's
+start date.
 
 ### 2.3 Execute the phase
 
@@ -212,8 +209,8 @@ action in order. For each upgrade:
 
 1. Run the install command exactly as written.
 2. Run the affected verification commands from `verification.md` immediately,
-   not at the end. Failing fast is cheaper than batching.
-3. If tests fail, **stop and diagnose** — do not chain more upgrades on top of
+   not at the end.
+3. If tests fail, stop and diagnose — do not chain more upgrades on top of
    a broken build. Update the phase file with what broke and how it was fixed.
 
 When the project's `CLAUDE.md` routes edits through a dedicated subagent, use it (see 0.1).
@@ -240,7 +237,7 @@ Print a concise summary:
 - Vulnerability count delta (from snapshot diff).
 - Files changed.
 - Verification status (which checklist items passed/failed).
-- The reminder: **commit manually** — this skill never commits or pushes.
+- The reminder: commit manually — this skill never commits or pushes.
 
 Then stop. The user re-invokes the skill when ready for the next phase.
 
@@ -249,34 +246,26 @@ Then stop. The user re-invokes the skill when ready for the next phase.
 ## CYCLE COMPLETION
 
 A cycle is complete when every phase file has a matching `phase-N-after`
-snapshot **and** the user has merged the corresponding PRs. To close it:
+snapshot and the user has merged the corresponding PRs. To close it:
 
 1. Append a **Cycle Outcome** section to `$CYCLE/README.md` summarising:
    - Total vulns closed (baseline → final snapshot).
    - Packages bumped (current → target for each).
    - Phases skipped or deferred to a future cycle, with rationale.
-2. Do **not** delete or rename the cycle folder. It stands as the audit record.
+2. Do not delete or rename the cycle folder — it is the audit record.
 3. The next time the skill is invoked, NEW MODE will create a new dated cycle.
 
 ---
 
 ## RULES (NON-NEGOTIABLE)
 
-- **Never auto-commit, never auto-push.** Per project CLAUDE.md, all commits
-  are manual. The skill stages no git operations beyond reading status.
-- **Never add "Generated with Claude Code" or any co-author trailer** to
-  commits or PRs (per global CLAUDE.md).
-- **Never bump majors out-of-phase.** A package belongs to exactly one bucket;
-  do not opportunistically bump something in `04-deferred` while running
-  `01-security`.
-- **Never modify a closed cycle.** New work goes in a new dated cycle folder.
-- **Never skip the snapshot step.** The before/after pair is the audit trail.
-- **Never skip verification.** Each phase has a checklist in `verification.md`;
-  every box must be addressed before declaring the phase complete.
-- **Never modify shared schemas without coordination notes.** If
-  `prisma/schema.prisma`, OpenAPI spec, or any shared type declaration changes,
-  flag it in `risks.md` and stop until the user confirms downstream consumers
-  are aligned.
+- Never auto-commit or auto-push; stage no git operations beyond reading status (per project CLAUDE.md, all commits are manual).
+- Never add "Generated with Claude Code" or any co-author trailer to commits or PRs (per global CLAUDE.md).
+- Never bump majors out-of-phase — a package belongs to exactly one bucket; do not bump something in `04-deferred` while running `01-security`.
+- Never modify a closed cycle — new work goes in a new dated folder.
+- Never skip the before/after snapshot — it is the audit trail.
+- Never skip verification — every box of the phase's checklist in `verification.md` must be addressed before declaring the phase complete.
+- Never modify shared schemas without coordination notes — if `prisma/schema.prisma`, an OpenAPI spec or any shared type declaration changes, flag it in `risks.md` and stop until the user confirms downstream consumers are aligned.
 
 ---
 

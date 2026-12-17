@@ -14,18 +14,17 @@ disallowed-tools: Write, Edit, NotebookEdit
 # BMAD Guide — Orient, Explain, Route
 
 Read-only guide to the BMAD Method install in the current project, whatever its
-version. Detects the version, explains the flow **as that version defines it**, and
+version. Detects the version, explains the flow as that version defines it, and
 routes a task to the exact workflow, skill or agent to run next — then hands off.
 
-**CRITICAL RULE — The install is the source of truth.** Every answer about what
-exists, what it is called, and how it is invoked comes from the project's own
-install files. Never answer from memory of BMAD, and never let web content override
-the installed files. BMAD renames and restructures between versions — v4, v6 and v7
-share almost no file names; a remembered answer is a wrong answer.
+**The install is the source of truth.** Every answer about what exists, what it is
+called, and how it is invoked comes from the project's own install files. Never
+answer from memory of BMAD, and never let web content override the installed files:
+v4, v6 and v7 share almost no file names.
 
-**CRITICAL RULE — Never execute BMAD.** This skill recommends and explains. It
-never invokes a BMAD workflow, skill, agent, command or script (v7's `uv run …py`
-helpers included), and never writes a file.
+**Never execute BMAD.** This skill recommends and explains. It never invokes a BMAD
+workflow, skill, agent, command or script (v7's `uv run …py` helpers included), and
+never writes a file.
 
 References — read the **one profile** Phase 0 selects, plus the shared files:
 - `references/v4.md` — `.bmad-core`: agents, workflow YAMLs, `core-config.yaml`, stories
@@ -45,8 +44,8 @@ Classify it **now**, before Phase 0, and keep that mode to the end:
 - **A task** ("add payments to my app", "fix a bug") → Mode B, route it
 - **A question** ("what is a story context", "what does the SM do") → Mode C, explain it
 
-A non-empty request never gets the Mode A briefing: Phases 0–2 still run, but only
-as grounding for the Mode B or C answer.
+A non-empty request never gets the Mode A briefing: Phases 0–2 run only as grounding
+for the Mode B or C answer.
 
 ## PHASE 0: DETECT INSTALL AND PICK THE PROFILE
 
@@ -100,8 +99,8 @@ recommendation in Phase 5 must use it.
 | v6 | `_bmad/_config/bmad-help.csv` (+ `_bmad/*/module-help.csv`) | Header row first, then every field **by column name** |
 | v7 | Every skill's `bmod.toml` `[skill.help]` + each module's `help/routing.toml` | By key; read every module's `[[slots]]` |
 
-Read the whole menu — it is everything this install offers, with phases and
-dependency edges (v4 `requires`, v6 `preceded-by`/`followed-by`, v7 `after`).
+Read the whole menu — everything this install offers, with phases and dependency
+edges (v4 `requires`, v6 `preceded-by`/`followed-by`, v7 `after`).
 
 ### 1.2 Resolve configuration
 
@@ -202,7 +201,7 @@ settle a question, recommend asking the `bmad` skill, which indexes every module
 
 ## PHASE 4: WEB CHECK (conditional)
 
-Go to the web **only** when one of these holds:
+Go to the web only when one of these holds:
 
 - BMAD is not installed (PHASE N) — to get the current install command
 - The version is unrecognised, newer than the newest profile here (v7), or the
@@ -213,9 +212,9 @@ Go to the web **only** when one of these holds:
 Otherwise answer entirely from local files. Where to look and how to use what comes
 back: [references/routing.md §3](references/routing.md).
 
-Web findings describe what BMAD offers **upstream**. When they conflict with the
-local install about what is installed, the install wins — report the difference
-as a version gap, never as a correction.
+Web findings describe what BMAD offers upstream. When they conflict with the local
+install about what is installed, the install wins — report a version gap, never a
+correction.
 
 ## PHASE 5: HAND OFF
 
@@ -245,13 +244,13 @@ Close with: *"Say the word and I'll start it, or run it yourself."* Then stop.
 
 ## RULES
 
-- **Never invoke a BMAD workflow, skill, agent, command or script** — v7's `uv run` helpers included. This skill recommends and hands off.
-- **Never write, edit, or create any file.** It is read-only, including `_bmad/`, `.bmad-core/` and `.claude/`.
-- **Never answer from memory of BMAD.** Read the install every run; versions rename and restructure.
-- **Never apply one version's names, phases, paths or files to another version's install** — read only the profile Phase 0 selected.
-- **Never read a menu source by position** — the v6 CSV by column name, v7 TOML by key, v4 YAML by key.
-- **Never hardcode artifact paths** — resolve them from the install's config every run.
-- **Never let web content override the local install** about what is installed; report gaps as version differences.
-- **Never claim a phase the artifacts do not support** — report what was found and what is missing.
-- **Never present an add-on's workflows as core BMAD** — name the pack, module or record and its version.
-- **Never guess an invocation name** — copy it from the install's files.
+- Never invoke a BMAD workflow, skill, agent, command or script (v7's `uv run` helpers included) — recommend and hand off.
+- Never write, edit, or create any file — read-only, `_bmad/`, `.bmad-core/` and `.claude/` included.
+- Never answer from memory of BMAD — read the install every run.
+- Never apply one version's names, phases, paths or files to another version's install — read only the profile Phase 0 selected.
+- Never read a menu source by position — v6 CSV by column name, v7 TOML and v4 YAML by key.
+- Never hardcode artifact paths — resolve them from the install's config every run.
+- Never let web content override the local install about what is installed; report gaps as version differences.
+- Never claim a phase the artifacts do not support — report what was found and what is missing.
+- Never present an add-on's workflows as core BMAD — name the pack, module or record and its version.
+- Never guess an invocation name — copy it from the install's files.

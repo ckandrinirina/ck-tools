@@ -8,9 +8,10 @@ effort: high
 # Social — Plan, Write, Film, Publish, Remember
 
 Runs a product's social media from the repo: a calendar of posts per campaign, each post written
-per network and language, a short video and cover built on real captures of the product, published through a
-browser the user is signed in to, and a short history so nothing is repeated. Every correction
-the user makes becomes a style rule; Malagasy corrections also go to the open Malagasy library.
+per network and language, a short video and cover built on real captures of the product, published
+through a browser the user is signed in to, and a short history so nothing is repeated. Every
+correction the user makes becomes a style rule; Malagasy corrections also go to the open Malagasy
+library.
 
 References (read the one the active phase points to):
 - `references/state.md` — the `_ck-social/` folder: config, calendar, history, style
@@ -95,8 +96,7 @@ ck-social-render png _ck-social/posts/2026-12-09-derive/video.html _ck-social/po
    network calls for one (its text is in `first-comment.md`, approved with the post).
 5. Record: prepend the entry to `HISTORY.md` (≤ 3 lines), set the calendar row `published`.
 6. **Free the media, unasked.** Once every calendar row of this post folder is `published` or
-   `skipped`, delete what the render wrote — it is rebuilt from `video.html` in one call, and
-   left alone it is a megabyte or more per post for ever:
+   `skipped`, delete what the render wrote (it is rebuilt from `video.html` in one call):
 
    ```bash
    ck-social-render clean _ck-social/posts/2026-12-09-derive
@@ -130,12 +130,12 @@ it never publishes. Store the task id in `config.schedule.task`. `schedule off` 
 
 ## RULES
 
-- **Never publish, comment, or delete a post on a network without the user's explicit yes for that exact post** — a scheduled run, a calendar entry or an earlier yes is not one.
-- **Never invent a number, quote, customer or result** — a missing fact is a `[bracket]` and the post waits.
-- **Never write a post without reading `HISTORY.md` and `STYLE.md` first** — they are the memory that stops repeats and repeated mistakes.
-- **Never type a password, token or verification code** — signing in is the user's; a signed-out network is skipped and named.
-- **Never make a text-only video for a product post, and never redraw or mock the product's UI** — the video shows real captures (Phase 3); a post with no capture waits as `needs-input`.
-- **Never keep rendered media after its post is published** — `ck-social-render clean` (Phase 4 step 6) runs unasked; captures included; only `video.html` and the texts stay.
-- **Never press Escape in a composer** — it opens the discard dialog.
-- **Never like, follow, reply to or message anyone** — this skill publishes the user's own posts only.
-- **Never put personal data from the user's accounts into the Malagasy library** — only words, phrases and rules.
+- Never publish, comment, or delete a post on a network without the user's explicit yes for that exact post — a scheduled run, a calendar entry or an earlier yes is not one.
+- Never invent a number, quote, customer or result — a missing fact is a `[bracket]` and the post waits.
+- Never write a post without reading `HISTORY.md` and `STYLE.md` first.
+- Never type a password, token or verification code — signing in is the user's; a signed-out network is skipped and named.
+- Never make a text-only video for a product post, and never redraw or mock the product's UI — the video shows real captures (Phase 3); a post with no capture waits as `needs-input`.
+- Never keep rendered media after its post is published — `ck-social-render clean` (Phase 4 step 6) runs unasked, captures included; only `video.html` and the texts stay.
+- Never press Escape in a composer — it opens the discard dialog.
+- Never like, follow, reply to or message anyone — this skill publishes the user's own posts only.
+- Never put personal data from the user's accounts into the Malagasy library — only words, phrases and rules.

@@ -8,10 +8,10 @@ effort: low
 
 # gh-issue — Single GitHub Issue (Optional Project)
 
-Creates one GitHub Issue from free-text intent or a story file, with optional
-add to a GitHub Project. Project-agnostic. Mirrors `gh issue create` flag style.
+Creates one GitHub Issue from free-text intent or a story file, optionally added to a
+GitHub Project. Mirrors `gh issue create` flag style.
 
-**No AI references in any artefact** (title, body, labels, project metadata) — absolute:
+No AI references in any artefact (title, body, labels, project metadata):
 [no-ai-references.md](../../references/no-ai-references.md).
 
 Issue body templates and label conventions:
@@ -185,17 +185,10 @@ Add one next-step suggestion:
 
 ## RULES
 
-- **Never auto-commit, push, or merge.** This skill only touches GitHub
-  Issues / Projects, not the working tree.
-- **Never invent labels, assignees, or project numbers** — verify each via
-  `gh label list`, `gh api users/<user>`, or `gh project list` first.
-- **Never create more than one issue per invocation.** For batch creation
-  from `tasks/`, the user wants `/ck-code:plan --publish` instead.
-- **Never add AI references** to the title, body, comments, or any project
-  metadata — [no-ai-references.md](../../references/no-ai-references.md).
-- **Never call `gh issue create` or `gh project item-add` without an explicit
-  YES from Phase 2.**
-- **Never roll back a created issue if Phase 4 fails** — report the project
-  error and let the user resolve it manually.
-- **Never ask more than 2 clarifying questions total** (Phase 1 + Phase 2
-  combined). If more clarity is needed, ask the user to re-run with `--story`.
+- Never auto-commit, push, or merge — this skill only touches GitHub Issues / Projects, not the working tree.
+- Never invent labels, assignees, or project numbers — verify each via `gh label list`, `gh api users/<user>`, or `gh project list` first.
+- Never create more than one issue per invocation; for batch creation from `tasks/`, use `/ck-code:plan --publish`.
+- Never add AI references to the title, body, comments, or any project metadata — [no-ai-references.md](../../references/no-ai-references.md).
+- Never call `gh issue create` or `gh project item-add` without an explicit YES from Phase 2.
+- Never roll back a created issue if Phase 4 fails — report the project error and let the user resolve it.
+- Never ask more than 2 clarifying questions total (Phase 1 + Phase 2 combined); if more clarity is needed, ask the user to re-run with `--story`.

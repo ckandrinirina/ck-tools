@@ -95,11 +95,10 @@ Drop a line that has nothing to say.
 
 ## RULES
 
-- Never write outside the guide's `.html` and `.pdf`, and never commit, branch or push.
-- Never invent: a rule, screen, amount or role the spec does not hold stays out, or is marked as
-  an example. A gap in the spec is named in the summary, never filled.
+- Never write outside the guide's `.html` and `.pdf`; never commit, branch or push.
+- Never invent: a rule, screen, amount or role the spec does not hold stays out, or is marked as an example. A gap in the spec is named in the summary, never filled.
 - Never show requirement IDs, code, or technical words on a page — IDs live in `data-req`.
-- Never load an image, font or script from outside the file, and never draw a real brand's logo.
+- Never load an image, font or script from outside the file, nor draw a real brand's logo.
 - Never place an arrow by hand — `data-from` and `data-to` draw it.
 - Never hand over a PDF whose pages you have not looked at after the last change.
 - Never leave the preview folder behind.

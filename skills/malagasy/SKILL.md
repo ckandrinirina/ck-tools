@@ -8,9 +8,9 @@ effort: high
 # Malagasy — Write It Right, Remember Every Fix, Keep It Open
 
 Makes Malagasy text correct and natural, checks doubtful words against real sources, and turns
-every correction the user makes into a dictionary entry or a rule in an open library on GitHub,
-so the knowledge grows with use and is never lost. Any skill or task that handles Malagasy uses
-it the same way: **no Malagasy text reaches an app, a post or a document without Phases 1–2.**
+every correction into a dictionary entry or a rule in an open library on GitHub. Any skill or task
+that handles Malagasy uses it the same way: **no Malagasy text reaches an app, a post or a
+document without Phases 1–2.**
 
 `ck-mg` (this plugin's `bin/`) reads and writes the library. `references/library.md` holds its
 layout, row formats and which sources may be copied from.
@@ -68,9 +68,9 @@ For labels, messages and locale files, called by a build or after one:
 
 ## PHASE 3: SAVE EVERY FIX IN THE DICTIONARY
 
-Runs on every correction, whoever made it: the user editing text you wrote, the user asking for a
-spelling check, or your own correction in Phase 2. **A spelling fix is not finished until
-`ck-mg fix` has printed `added` or `updated` for it.**
+Runs on every correction, whoever made it (the user editing your text, a spelling check, your own
+Phase 2 fix). **A spelling fix is not finished until `ck-mg fix` has printed `added` or `updated`
+for it.**
 
 1. **A misspelled word or term** → one call per word, its dictionary form on both sides:
 
@@ -108,11 +108,11 @@ conflict → `ck-mg sync`, re-check the rows, and ask again.
 
 ## RULES
 
-- **Never copy definitions, examples or passages from a copyrighted source into the library** — record the fact in your own words with its URL; the library is CC BY-SA and must stay clean.
-- **Never push to the public library without the user's yes for that batch.**
-- **Never put personal data in the library** — no names, private messages, account details or whole posts; only words, short phrases and rules.
-- **Never mark a row `verified` without a reference source** — the user's own choice is `learned`.
-- **Never override a `learned` or `verified` row with your own preference** — raise a doubt to the user instead.
-- **Never leave a spelling fix only in the text** — `ck-mg fix` saves it in the same turn; saving is local and needs no yes, pushing does.
-- **Never save an inflected form as the misspelling of another** (`manoratra` → `nanoratra` is a tense, not a spelling) — that is a `log`.
-- **Never present a guess as fact** — when sources are missing or disagree, say so.
+- Never copy definitions, examples or passages from a copyrighted source into the library — record the fact in your own words with its URL; the library is CC BY-SA.
+- Never push to the public library without the user's yes for that batch — Phase 4.
+- Never put personal data in the library — no names, private messages, account details or whole posts; only words, short phrases and rules.
+- Never mark a row `verified` without a reference source — the user's own choice is `learned`.
+- Never override a `learned` or `verified` row with your own preference — raise a doubt to the user.
+- Never leave a spelling fix only in the text — Phase 3; saving is local and needs no yes, pushing does.
+- Never save an inflected form as the misspelling of another (`manoratra` → `nanoratra` is a tense, not a spelling) — that is a `log`.
+- Never present a guess as fact — when sources are missing or disagree, say so.

@@ -88,7 +88,7 @@ DIFF_STAT=$(git diff --stat origin/<target>...origin/<source> | head -200)
 DIFF_NAME_STATUS=$(git diff --name-status origin/<target>...origin/<source>)
 ```
 
-Use as **supplementary reference only** — commits/PRs are primary. Catches file changes not described in commits (generated files, renames, lockfile bumps) and confirms "internal" commits touch no public-API files (see Phase 3).
+Supplementary only — commits/PRs are primary. It catches file changes not described in commits (generated files, renames, lockfile bumps) and confirms "internal" commits touch no public-API files (Phase 3).
 
 If `RANGE` is empty, stop with "nothing to release."
 
@@ -217,8 +217,7 @@ git push origin <target-branch>
 git push origin v<NEW>
 ```
 
-**The skill never runs `git add`, `git commit`, `git tag`, or `git push`.**
-No automatic execution, no opt-in offer.
+The skill never runs `git add`, `git commit`, `git tag`, or `git push` — no opt-in offer.
 
 ---
 
@@ -230,15 +229,12 @@ hint -> `en`. Render the announcement template from
 (headings/labels); bullet bodies stay in their authored language. Print a
 fenced block ready to copy.
 
-Print a fenced block ready to copy.
-
 ---
 
 ## PHASE 8: CREATE RELEASE PR
 
-> Interactive — always ask before creating or modifying a PR.
-> Under `--dry-run`: render and print the PR body + command only; skip the
-> confirmation prompt.
+> Always ask before creating or modifying a PR. Under `--dry-run`: render and print the PR body
+> + command only; skip the confirmation prompt.
 
 ### Step 8.1 — Check for an existing PR
 
@@ -304,14 +300,14 @@ Stop. Hand control back to the user.
 
 ## RULES (NON-NEGOTIABLE)
 
-- **Never auto-commit, auto-push, or auto-run `git tag`** — print commands only.
-- **Never modify or delete an existing tag.** If `v<NEW>` already exists, switch to announcement-only mode.
-- **Never add Claude/AI references** or co-author trailers in any artefact — [no-ai-references.md](../../references/no-ai-references.md).
-- **Never create or modify a PR without explicit user confirmation.** Phase 8 must ask before `gh pr create` / `gh pr edit`. The fallback command is always printed.
-- **Never include a "Test plan" section** anywhere.
-- **Never reformat the version file** — preserve all formatting and key order byte-for-byte.
-- **Detect before acting.** When ambiguous, ask. Never guess the version file or previous tag.
-- **Idempotent.** Re-running with no new changes produces no diff and no error.
+- Never auto-commit, auto-push, or auto-run `git tag` — print commands only (Phase 6).
+- Never modify or delete an existing tag — if `v<NEW>` exists, switch to announcement-only mode.
+- Never add Claude/AI references or co-author trailers in any artefact — [no-ai-references.md](../../references/no-ai-references.md).
+- Never create or modify a PR without explicit user confirmation — ask before `gh pr create` / `gh pr edit`; the fallback command is always printed (Phase 8).
+- Never include a "Test plan" section anywhere.
+- Never reformat the version file — preserve formatting and key order byte-for-byte.
+- Detect before acting; when ambiguous, ask — never guess the version file or previous tag.
+- Idempotent: re-running with no new changes produces no diff and no error.
 
 ---
 
@@ -335,12 +331,9 @@ Stop. Hand control back to the user.
 
 | Situation | Action |
 |---|---|
-| First run on a fresh diff | Run all phases; confirm scope at end of Phase 0. |
 | Re-run after changelog written but tag not yet created | RESUME — skip Phase 4, jump to Phase 6/7. |
 | Tag `v<NEW>` already exists | Announcement-only; print existing changelog section. |
 | `gh` not authenticated / non-GitHub remote | Commit-only fallback; warn explicitly. |
 | Version file not detected | Skip Phase 5; do Phases 4/6/7 with user-supplied version. |
-| User passes `--bump=<level>` | Skip auto-classification; still bucket for changelog. |
 | `--dry-run` set | Print every diff and the tag command; touch no files. |
-| Release PR already open for this branch | Phase 8: offer VIEW / UPDATE BODY / SKIP. |
 | `gh` not authenticated at Phase 8 | Print `gh pr create` fallback command; skip interactive creation. |

@@ -7,12 +7,11 @@ effort: high
 
 # Showcase — Analyze a Product, Build a Presentation Website, Deploy It
 
-Analyzes a product end-to-end (ck-code architecture docs first, else available
-docs and codebase), builds a modern Astro presentation website themed after the
-app, packages it as its **own independent git + GitHub repo** (gitignored from the
-project), then guides deployment to a free host. **Re-runnable**: a saved
-`showcase.config.json` lets a later run intelligently UPDATE the site from project
-changes instead of rebuilding. Project-agnostic — works in any repo.
+Analyzes a product (ck-code architecture docs first, else docs and codebase), builds a modern Astro
+presentation website themed after the app, packages it as its **own independent git + GitHub repo**
+(gitignored from the project), then guides deployment to a free host. **Re-runnable**: a saved
+`showcase.config.json` lets a later run UPDATE the site from project changes instead of
+rebuilding. Works in any repo.
 
 References (read the one the active phase points to, not all up front):
 - `references/analysis.md` — ck-code doc paths, fallback manifests, platform &
@@ -176,8 +175,7 @@ cd <site-dir> && npm install && npm run build
 - Build passes → offer a local preview: `npm run preview` (report the local URL
   for the user to open). Confirm `dist/` was produced.
 
-State plainly whether the build passed and what `dist/` contains. Never claim
-the site works without a green build.
+State plainly whether the build passed and what `dist/` contains.
 
 ## PHASE 5: PUBLISH REPO & DEPLOY
 
@@ -224,28 +222,14 @@ after future project changes.
 
 ## RULES
 
-- **Never publish without explicit approval** — creating the public GitHub repo
-  (Phase 5.1) and deploying (Phase 5.3) are outward-facing; present and wait.
-  Approval for one target is not approval for another.
-- **Always package the site as its own repo, gitignored from the project** —
-  `git init` in the site dir and add `/<site-dir>/` to the project's `.gitignore`.
-  Never commit the site into the project's git history.
-- **Always write and refresh `showcase.config.json`** — it is the skill's source of
-  truth that makes re-runs an UPDATE, not a rebuild. Never delete it.
-- **On UPDATE, never overwrite a manually-edited generated file without asking** —
-  compare its checksum to `generatedFiles` first (Phase 3.1).
-- **On UPDATE, change only the sections in the Phase 2 diff** — do not rebuild
-  untouched sections or re-ask settings already saved in the config.
-- **Never claim the site builds or works without a green `npm run build`** —
-  evidence before assertions.
-- **Always prefer ck-code architecture docs** when present and recent (Phase 1.1)
-  over re-deriving everything from the codebase.
-- **Never invent product facts** — if a feature, platform, or link is not found in
-  the docs or code, ask the user rather than fabricating it.
-- **Never include a tech-stack / badge section** — the product may be personal;
-  present features and platforms, not the framework list.
-- **Always follow the app's own theme** — extract real colors/fonts/logo; only
-  fall back to a default palette when none exist, and say so.
-- **Never deploy a broken build** — a failing Phase 4 blocks Phase 5.
-- **Always invoke the `frontend-design` skill** for the visual layer — the site
-  must be modern and distinctive, not a generic AI template.
+- Never publish without explicit approval — creating the public GitHub repo (5.1) and deploying (5.3) are outward-facing; approval for one target is not approval for another.
+- Always package the site as its own repo, gitignored from the project — never commit the site into the project's git history.
+- Always write and refresh `showcase.config.json`; never delete it — it makes re-runs an UPDATE.
+- On UPDATE, never overwrite a manually-edited generated file without asking — compare its checksum to `generatedFiles` (3.1).
+- On UPDATE, change only the sections in the Phase 2 diff — do not rebuild untouched sections or re-ask saved settings.
+- Never claim the site builds or works without a green `npm run build`, and never deploy a broken build — a failing Phase 4 blocks Phase 5.
+- Always prefer ck-code architecture docs when present and recent (1.1) over re-deriving from the codebase.
+- Never invent product facts — if a feature, platform, or link is not found in the docs or code, ask the user.
+- Never include a tech-stack / badge section — the product may be personal; present features and platforms.
+- Always follow the app's own theme — extract real colors/fonts/logo; fall back to a default palette only when none exist, and say so.
+- Always invoke the `frontend-design` skill for the visual layer — modern and distinctive, not a generic template.

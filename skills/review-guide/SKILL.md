@@ -8,9 +8,9 @@ allowed-tools: Bash(git *) Bash(gh *)
 
 # Review Guide — Review a Huge Diff in Small, Ordered Steps
 
-Turns one unreadable diff into a short map plus a sequence of small review steps, each
-with its intent, the hunks to read, what to check and the questions a reviewer should be
-able to answer afterwards. The human reviews; this skill guides, it never approves.
+Turns one unreadable diff into a short map plus small review steps, each with its intent, the
+hunks to read, what to check and the questions a reviewer should be able to answer afterwards.
+The human reviews; this skill guides, it never approves.
 
 References:
 - `references/triage-and-chunking.md` — tier rules, chunk ordering, chunk size, risk flags
@@ -46,7 +46,7 @@ For a named branch, replace `HEAD` with it; for a PR, with `refs/ck-review/<N>` 
 **`--staged`**: there is no range. Read `git diff --cached --numstat -M` / `--summary -M`, and
 each chunk with `git diff --cached -M -- <paths>`; there is no `$BASE...$HEAD` and no log.
 
-**Empty diff — stop, never build a map.** Check before Phase 1: `--staged` with nothing staged
+Empty diff — stop, never build a map. Check before Phase 1: `--staged` with nothing staged
 (`git diff --cached --quiet`), or a range whose `git diff --quiet "$BASE...$HEAD"` succeeds —
 the usual cause is being on the default branch itself, where `BASE` equals `HEAD`. Say which
 case it is and ask for a PR, a branch, a range or staged changes; review nothing.
@@ -134,8 +134,8 @@ the lines that carry logic; say what was trimmed>
 **You should now be able to answer:** <2–4 questions about this chunk>
 ```
 
-Explain the code in plain language next to the hunk when the logic is non-obvious; do not
-paraphrase trivial lines. Cite `file:line` for every claim.
+Explain non-obvious logic in plain language next to the hunk; do not paraphrase trivial lines.
+Cite `file:line` for every claim.
 
 ### 3.2 Commands the reviewer can type
 
@@ -184,11 +184,11 @@ Then offer, each only on an explicit yes:
 
 ## RULES
 
-- **Never load the full diff into context** — read `--numstat` first, then one chunk's hunks at a time.
-- **Never approve, merge, or post anything without an explicit yes** for that exact action; show the comments before posting.
-- **Never write inside the working tree** — the state file lives under the git directory, never in tracked or ignorable project paths.
-- **Never skip a file silently** — every skipped file is counted on the map and listable with `show skipped`.
-- **Never invent intent** — the "what it does" and every step's intent come from the PR body, linked spec, commits or the code itself; say "intent not stated" when none exists.
-- **Never present a generic checklist** — every "Check" item is tied to this chunk's code or risk flags.
-- **Always cite `file:line`** for every claim about the code.
-- **Always answer in the user's language** (or `--lang`), keeping code, identifiers and commands untranslated.
+- Never load the full diff into context — `--numstat` first, then one chunk's hunks at a time.
+- Never approve, merge, or post anything without an explicit yes for that exact action; show the comments before posting.
+- Never write inside the working tree — the state file lives under the git directory, never in tracked or ignorable project paths.
+- Never skip a file silently — every skipped file is counted on the map and listable with `show skipped`.
+- Never invent intent — it comes from the PR body, linked spec, commits or the code; say "intent not stated" when none exists.
+- Never present a generic checklist — every "Check" item is tied to this chunk's code or risk flags.
+- Always cite `file:line` for every claim about the code.
+- Always answer in the user's language (or `--lang`), keeping code, identifiers and commands untranslated.

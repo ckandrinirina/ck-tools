@@ -9,9 +9,9 @@ effort: medium
 # Deliver — Clean Commit & Optional PR
 
 Commits work-in-progress with a conventional-commit message and optionally
-opens a PR. Project-agnostic: works on any git repo, no story files required.
+opens a PR on any git repo; no story files required.
 
-**No AI references in any artefact** — absolute: [no-ai-references.md](../../references/no-ai-references.md).
+No AI references in any artefact: [no-ai-references.md](../../references/no-ai-references.md).
 
 ## INPUT
 
@@ -27,7 +27,7 @@ git branch --show-current
 
 - **Feature branch** (anything not `main`, `master`, `develop`, `release/*`):
   proceed.
-- **Protected branch:** STOP before staging. Offer:
+- **Protected branch:** stop before staging. Offer:
   - **A) CREATE** new branch — propose `[type]/[short-slug]` (e.g.
     `feat/add-login`, `fix/null-pointer`); run `git checkout -b [name]`.
   - **B) RENAME** if commits already happened on protected — abort and ask
@@ -45,7 +45,7 @@ git diff --staged --stat
 git log --oneline -10
 ```
 
-If working tree is clean and nothing is staged: "Nothing to commit." → STOP.
+If working tree is clean and nothing is staged: "Nothing to commit." → stop.
 
 ### 1.2 Match Repo Commit Style
 Read the last 10 commits. Match the project's existing style:
@@ -186,11 +186,11 @@ deeper read-only pass on the diff. See [native-commands.md](../../references/nat
 
 ## RULES
 
-- **Never commit directly to `main`, `master`, `develop`, or `release/*`** unless the user explicitly overrides Phase 0.
-- **Never `git add -A` or `git add .`** — always stage explicit paths.
-- **Never add AI references** to commits, PRs, branch names, or comments — [no-ai-references.md](../../references/no-ai-references.md).
-- **Never push without confirming** — Phase 4.1 is mandatory.
-- **Never include `.env*`, credentials, or secrets** in a commit; treat lockfiles cautiously.
-- **Add `Closes #N` / `Fixes #N` only when the user confirmed the issue.** Without an authenticated `gh`, push only and print the manual compare URL.
-- **Never amend or force-push** unless the user explicitly asks for it.
-- **Always match the repo's existing commit style** when one is established.
+- Never commit directly to `main`, `master`, `develop`, or `release/*` unless the user explicitly overrides Phase 0.
+- Never `git add -A` or `git add .` — stage explicit paths.
+- Never add AI references to commits, PRs, branch names, or comments — [no-ai-references.md](../../references/no-ai-references.md).
+- Never push without confirming — Phase 4.1 is mandatory.
+- Never include `.env*`, credentials, or secrets in a commit; treat lockfiles cautiously.
+- Add `Closes #N` / `Fixes #N` only when the user confirmed the issue. Without an authenticated `gh`, push only and print the manual compare URL.
+- Never amend or force-push unless the user explicitly asks.
+- Match the repo's existing commit style when one is established.

@@ -7,9 +7,8 @@ effort: medium
 
 # Understand — Explain Anything, Step by Step
 
-Explains code, specs, diffs, errors and concepts as a clean guide: the answer first, then a
-map, then a numbered walkthrough a reader can follow at their own pace. Read-only — it
-never edits the thing it explains.
+Explains code, specs, diffs, errors and concepts as a guide: the answer first, then a map, then a
+numbered walkthrough. Read-only — it never edits the thing it explains.
 
 References:
 - `references/subject-playbooks.md` — what to read and which walkthrough shape to use per subject type
@@ -83,9 +82,9 @@ real values, `diagram` for a picture of the flow, or any question. Long subjects
 
 ## RULES
 
-- **Never edit, run migrations, or execute the code being explained** — read-only; running a read-only command (`--help`, a test that already exists) only when the user asks.
-- **Never claim behaviour you did not read** — every statement about this code or spec cites `file:line` or a section; say "not found" or "unclear from the source" instead of guessing.
-- **Always lead with the TL;DR** — never open with background, history or a list of files.
-- **Always answer in the user's language** (or `--lang`), keeping code, identifiers, commands and error text verbatim.
-- **Never pad** — no restating the question, no generic best-practice lectures unrelated to the subject.
-- **Always flag what is wrong or missing** when the explanation uncovers it (a bug, a spec contradiction, an undefined term) — understanding includes the gaps.
+- Never edit, run migrations, or execute the code being explained — read-only; a read-only command (`--help`, an existing test) only when the user asks.
+- Never claim behaviour you did not read — every statement cites `file:line` or a section; say "not found" or "unclear from the source" instead of guessing.
+- Always lead with the TL;DR — never open with background, history or a list of files.
+- Always answer in the user's language (or `--lang`), keeping code, identifiers, commands and error text verbatim — 1.1.
+- Never pad — no restating the question, no generic best-practice lectures unrelated to the subject.
+- Always flag what is wrong or missing when the explanation uncovers it (a bug, a spec contradiction, an undefined term) — understanding includes the gaps.
