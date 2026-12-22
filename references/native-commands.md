@@ -15,12 +15,15 @@ until a fast/cheap verifier model confirms it holds — no manual re-prompting.
 | `dependency-upgrade` phase | `/goal "the upgraded phase installs cleanly, builds, and tests pass with no new CVEs"` |
 
 Token note: the verifier runs on a cheap model, so `/goal` is *cheaper* than re-prompting
-each turn yourself. One goal per session; run `/goal` with no argument to see turns/tokens spent.
+each turn yourself. One goal per session, up to 8,000 characters (CC ≥ 2.1.354); run `/goal` with
+no argument to see turns/tokens spent.
 
 ## `/fast` — faster Opus output (user toggle only)
 
 `/fast` (or `"fastMode": true` in `~/.claude/settings.json`) routes through a faster
-serving path — same Opus model (available on Opus 5 and 4.x), quicker output. **A plugin
+serving path — same Opus model, quicker output. Opus 5.6 runs fast only where your provider serves it fast:
+elsewhere a new session with fast mode on stays on Opus 5.5 until you pick Opus 5.6 in `/model`
+(CC ≥ 2.1.354). **A plugin
 cannot enable it for you.**
 
 | Situation | `/fast`? |
@@ -42,6 +45,10 @@ reach `/fast`, which is a serving path, not a model.
 coverage, and `ultra` runs a deep multi-agent review in the cloud. With no level it reuses the
 last one you typed. `--fix` applies findings to the working tree; `--comment` posts them inline
 on the PR.
+Below `max`, on Opus 5.5 and later and on Fable, it looks for missed bugs and hides minor and
+pre-existing findings: `--include-nits` and `--include-pre-existing` bring them back. A finding is
+labelled when it is about security or your `REVIEW.md`; any finding with no label is important.
+`--stack` reviews a stacked branch and the branches under it in one run (CC ≥ 2.1.352).
 
 | ck-tools moment | Suggested call |
 |---|---|
@@ -78,7 +85,8 @@ savings need no configuration on the skill side. Full contract and the reason a 
 
 - **`/context`** — visual context-usage grid; run it before a long `implement` or `dependency-upgrade`.
 - **`/rewind`** — roll code+conversation back to a checkpoint before a risky change.
-- **`/effort`** — your baseline level, now saved **per model**. A skill's own `effort:`
+- **`/effort`** — your baseline level, saved **per model**. Opus 5.6 and Sonnet 5.6 start at
+  `medium`: a level saved for 5.5 does not carry over (CC ≥ 2.1.354). Shift+Up/Down sets it. A skill's own `effort:`
   frontmatter still overrides it for that turn.
 - **`/loop`** — re-run a prompt or slash command on an interval (or self-paced); useful for
   watching a long `dependency-upgrade` cycle settle. A skill that declares `allowed-tools` or

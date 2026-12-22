@@ -14,6 +14,8 @@ test("modelName turns an id into its family and version, aliases into words", ()
   expect(modelName("claude-opus-5-5")).toBe("Opus 5.5");
   expect(modelName("claude-sonnet-5-5[1m]")).toBe("Sonnet 5.5 · 1M");
   expect(modelName("claude-haiku-5-5-20261001")).toBe("Haiku 5.5");
+  expect(modelName("claude-opus-5-6")).toBe("Opus 5.6");
+  expect(modelName("claude-sonnet-5-6[1m]")).toBe("Sonnet 5.6 · 1M");
   expect(modelName("opus")).toBe("Opus");
   expect(modelName("Opus 5.5")).toBe("Opus 5.5");
   expect(modelName("")).toBe("");
