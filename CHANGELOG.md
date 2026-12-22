@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [Semantic Vers
 
 ## [Unreleased]
 
+## [3.7.1] — 2026-12-22
+
+### Changed
+- **native-commands**: refreshed for Claude Code 2.1.354 and Opus/Sonnet 5.6 — `/fast` on Opus 5.6, effort starting at medium on the 5.6 models (Shift+Up/Down), `/goal` up to 8,000 characters, and `/code-review`'s `--stack`, `--include-nits`/`--include-pre-existing` and finding labels.
+- **status line tests**: cover the 5.6 model ids.
+
 ## [3.7.0] — 2026-12-17 (LTS)
 
 Long-term-support release: the skills rewritten for current Claude models. No behaviour change.
